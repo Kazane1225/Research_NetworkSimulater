@@ -42,12 +42,17 @@ function _showError(msg) {
 }
 window.addEventListener('error', e => _showError(`JS Error: ${e.message}\n${e.filename}:${e.lineno}`));
 
+// Emscripten defines Module._* stubs before the runtime is ready; calling them aborts.
+let wasmReady = false;
+function wasmHas(name) { return wasmReady && typeof Module['_' + name] === 'function'; }
+
 var Module = {
     canvas,
     onAbort:  msg => _showError(`WASM Abort:\n${msg}`),
     onExit:   code => { if (code !== 0) _showError(`WASM terminated (exit code ${code})\nCheck the browser console (F12) for SDL / WebGL errors from [wasm]`); },
     printErr: msg => { console.error('[wasm]', msg); },
     onRuntimeInitialized: () => {
+        wasmReady = true;
         if (typeof syncThemeToWasm === 'function') syncThemeToWasm();
     },
 };
@@ -266,11 +271,11 @@ bindToolbarKeyButton('btn-prev-round', 'ArrowUp', 'ArrowUp', { repeat: true });
 bindToolbarKeyButton('btn-next-round', 'ArrowDown', 'ArrowDown', { repeat: true });
 bindToolbarKeyButton('btn-add-round', '+', 'Equal', {
     repeat: true,
-    readRepeatState: () => typeof Module._GetNumRounds === 'function' ? Module._GetNumRounds() : null,
+    readRepeatState: () => wasmHas('GetNumRounds') ? Module._GetNumRounds() : null,
 });
 bindToolbarKeyButton('btn-del-round', '-', 'Minus', {
     repeat: true,
-    readRepeatState: () => typeof Module._GetNumRounds === 'function' ? Module._GetNumRounds() : null,
+    readRepeatState: () => wasmHas('GetNumRounds') ? Module._GetNumRounds() : null,
 });
 bindToolbarKeyButton('btn-clear-round', 'Backspace', 'Backspace');
 bindToolbarKeyButton('btn-step', ' ', 'Space');
@@ -284,7 +289,7 @@ bindToolbarKeyButton('btn-load', 'l', 'KeyL');
 // Ctrl+wheel and trackpad pinch (reported as ctrlKey wheel) zoom the history tree
 // instead of the page. Runs in the capture phase so SDL never sees the event.
 window.addEventListener('wheel', e => {
-    if (!e.ctrlKey || e.target !== canvas || typeof Module._TreeZoomAt !== 'function') return;
+    if (!e.ctrlKey || e.target !== canvas || !wasmHas('TreeZoomAt')) return;
     const rect = canvas.getBoundingClientRect();
     const x = (e.clientX - rect.left) * canvas.width / rect.width;
     const y = (e.clientY - rect.top) * canvas.height / rect.height;
@@ -415,7 +420,7 @@ try {
 }
 
 function updateNetStats() {
-    if (typeof Module._GetNumAgents !== 'function') return;
+    if (!wasmHas('GetNumAgents')) return;
     const n       = Module._GetNumAgents();
     const leaders = Module._GetNumLeaders();
     const rounds  = Module._GetNumRounds();
@@ -452,14 +457,14 @@ const COMPUTE_MIN_VISIBLE_MS = 480;
 let computeShownAt = 0;
 
 function isComputeJobBusy() {
-    return typeof Module._IsComputeJobBusy === 'function' && !!Module._IsComputeJobBusy();
+    return wasmHas('IsComputeJobBusy') && !!Module._IsComputeJobBusy();
 }
 
 function syncComputeIndicator() {
     if (!computeIndicator) return;
     const busy = isComputeJobBusy();
     if (busy) {
-        const elapsedMs = typeof Module._GetComputeJobElapsedMs === 'function'
+        const elapsedMs = wasmHas('GetComputeJobElapsedMs')
             ? Module._GetComputeJobElapsedMs()
             : 0;
         if (elapsedMs < COMPUTE_SHOW_AFTER_MS) return;
@@ -654,14 +659,14 @@ window.addEventListener('keydown', e => {
 let guidedStepFired = false;  // set to true when user presses Step/Space
 
 function rootGuessMatchesN() {
-    return typeof Module._GetRootGuess === 'function' &&
-           typeof Module._GetNumAgents === 'function' &&
+    return wasmHas('GetRootGuess') &&
+           wasmHas('GetNumAgents') &&
            Module._GetNumAgents() > 0 &&
            Module._GetRootGuess() === Module._GetNumAgents();
 }
 
 function agentSelected() {
-    return typeof Module._GetSelectedEntity === 'function' && Module._GetSelectedEntity() >= 0;
+    return wasmHas('GetSelectedEntity') && Module._GetSelectedEntity() >= 0;
 }
 
 // Trigger functions (locale-independent). Indices must match guidedStab / guidedTerm.
@@ -701,7 +706,7 @@ function getScenarios() {
 
 // Reload the tutorial network and clear algorithm state for a Learn scenario.
 function prepareLearnNetwork() {
-    if (typeof Module._TutorialLoadNetwork !== 'function') return false;
+    if (!wasmHas('TutorialLoadNetwork')) return false;
     Module._TutorialLoadNetwork();
     if (algoState !== 0) cycleAlgoTo(0);
     return true;
@@ -871,14 +876,14 @@ let stepCommentaryTimer = null;
 let stepToastTimer      = null;
 
 function captureModuleState() {
-    if (typeof Module._GetNumAgents !== 'function') return null;
+    if (!wasmHas('GetNumAgents')) return null;
     const n = Module._GetNumAgents();
     if (n === 0) return null;
     return {
         n,
         unique:    Module._GetNumUniqueAgents(),
         classes:   Module._GetNumAnonymityClasses(),
-        rootGuess: typeof Module._GetRootGuess === 'function' ? Module._GetRootGuess() : -1,
+        rootGuess: wasmHas('GetRootGuess') ? Module._GetRootGuess() : -1,
     };
 }
 
@@ -962,7 +967,7 @@ function getTheme() {
 }
 
 function syncThemeToWasm() {
-    if (typeof Module._SetUiTheme === 'function') {
+    if (wasmHas('SetUiTheme')) {
         Module._SetUiTheme(getTheme() === 'light' ? 1 : 0);
     }
 }
