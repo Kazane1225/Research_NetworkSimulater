@@ -692,12 +692,16 @@ void RenderWindow1(WindowData *win){
     if(uiTheme)SetFontOutlineColor(0.957f,0.965f,0.973f);
     else SetFontOutlineColor(0.0f,0.0f,0.0f);
     if(network){
+        #ifdef __EMSCRIPTEN__
+        // Drawn as HTML so it can be localized; the bitmap font only covers ASCII.
+        EM_ASM({ if (typeof updateRoundInfo === 'function') updateRoundInfo($0,$1,$2); },currentRound+1,network->rounds->tot,network->entities->tot);
+        #else
         if(uiTheme)SetFontColor(0.259f,0.290f,0.325f,1.0f);
         else SetFontColor(0.545f,0.580f,0.620f,1.0f);
         PrintString(-win->aspect+0.025f,-1.0f+0.01f,false,"Round %d of %d",currentRound+1,network->rounds->tot);
         if(network->entities->tot==1)PrintString(-win->aspect+0.025f,-1.0f+0.07f,false,"1 agent");
         else PrintString(-win->aspect+0.025f,-1.0f+0.07f,false,"%d agents",network->entities->tot);
-
+        #endif
     }
     if(renderMessage){
         if(uiTheme)SetFontColor(0.035f,0.412f,0.855f,1.0f);

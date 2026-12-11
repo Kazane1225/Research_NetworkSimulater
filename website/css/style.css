@@ -391,6 +391,21 @@ canvas {
     user-select: none;
 }
 #label-network  { left: 10px; }
+
+/* Round / agent counter, below the network panel label */
+#round-info {
+    position: absolute;
+    top: 24px;
+    left: 10px;
+    z-index: 5;
+    font-size: 17px;
+    line-height: 1.3;
+    color: var(--text-muted);
+    pointer-events: none;
+    user-select: none;
+    white-space: nowrap;
+}
+#round-info[hidden] { display: none; }
 #label-history  { right: 10px; }
 
 /* ── Node-colour legend ──────────────────────────────────── */
