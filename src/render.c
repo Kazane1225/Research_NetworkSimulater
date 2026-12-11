@@ -53,9 +53,8 @@ static const char *helpMessage[]={
 #define MINIMAP_MIN_SIZE 48.0f
 #define MINIMAP_MARGIN 12.0f
 #define MINIMAP_MIN_ASPECT 0.5f // shorter side / longer side
-#define MINIMAP_EDGE_MIN_PX 3.0f // level spacing below which edges collapse into a silhouette
 #define MINIMAP_VIEW_MIN_PX 6.0f
-#define MINIMAP_MAX_ROWS 256
+#define MINIMAP_GRID 256 // >= MINIMAP_SIZE
 
 bool roundNodes=false;
 int renderLinks=0;
@@ -537,65 +536,57 @@ static void MinimapFrame(float x1,float y1,float x2,float y2){
     DrawLine(win1,MinimapX(x1),MinimapY(y2),MinimapX(x1),MinimapY(y1),false);
 }
 
-static void MinimapEdges(WindowData *win){
+// Edges are rasterized into a pixel grid first, so edges shorter than a pixel still
+// show up and the drawing cost depends on the minimap size, not on the tree size.
+static unsigned char minimapGrid[MINIMAP_GRID*MINIMAP_GRID];
+
+static void MinimapPlot(int gw,int gh,float x1,float y1,float x2,float y2,unsigned char value){
+    float px1=(x1+1.0f)*0.5f*minimapW,py1=(y1+1.0f)*0.5f*minimapH;
+    float px2=(x2+1.0f)*0.5f*minimapW,py2=(y2+1.0f)*0.5f*minimapH;
+    int n=(int)ceilf(fmaxf(fabsf(px2-px1),fabsf(py2-py1)));
+    for(int k=0;k<=n;k++){
+        float t=n?(float)k/n:0.0f;
+        int ix=(int)(px1+(px2-px1)*t),iy=(int)(py1+(py2-py1)*t);
+        if(ix<0)ix=0;
+        if(ix>=gw)ix=gw-1;
+        if(iy<0)iy=0;
+        if(iy>=gh)iy=gh-1;
+        unsigned char *c=&minimapGrid[iy*gw+ix];
+        if(*c<value)*c=value;
+    }
+}
+
+static void MinimapDrawGrid(WindowData *win,int gw,int gh,unsigned char value){
     SetWidth(1.0f);
+    for(int ix=0;ix<gw;ix++){
+        float x=(ix+0.5f)/minimapW*2.0f-1.0f;
+        for(int iy=0;iy<gh;){
+            if(minimapGrid[iy*gw+ix]!=value){ iy++; continue; }
+            int start=iy;
+            while(iy<gh && minimapGrid[iy*gw+ix]==value)iy++;
+            DrawLine(win,MinimapX(x),MinimapY(start/minimapH*2.0f-1.0f),MinimapX(x),MinimapY(iy/minimapH*2.0f-1.0f),false);
+        }
+    }
+}
+
+static void MinimapEdges(WindowData *win){
+    int gw=(int)ceilf(minimapW),gh=(int)ceilf(minimapH);
+    if(gw>MINIMAP_GRID)gw=MINIMAP_GRID;
+    if(gh>MINIMAP_GRID)gh=MINIMAP_GRID;
+    SDL_memset(minimapGrid,0,(size_t)gw*gh);
     for(int i=1;i<aux->tot;i++)
         for(int j=0;j<GetLevel(i)->tot;j++){
             AuxData *data=GetAuxData(i,j);
             AuxData *parent=GetAuxData(i-1,data->parent);
-            if(selectedNode && data->visible){
-                if(uiTheme)SetColor(9,105,218);
-                else SetColor(88,166,255);
-            }
-            else if(uiTheme)SetColor(101,109,118);
-            else SetColor(139,148,158);
-            DrawLine(win,MinimapX(data->x),MinimapY(data->y),MinimapX(parent->x),MinimapY(parent->y),false);
+            MinimapPlot(gw,gh,data->x,data->y,parent->x,parent->y,selectedNode && data->visible?2:1);
         }
-}
-
-// Too many levels per pixel for individual edges: draw the horizontal extent of the
-// levels that share each pixel row, which keeps the tree's outline visible at any size.
-static void MinimapSilhouette(WindowData *win,bool visibleOnly){
-    static float rowMin[MINIMAP_MAX_ROWS],rowMax[MINIMAP_MAX_ROWS];
-    int rows=(int)ceilf(minimapH);
-    if(rows>MINIMAP_MAX_ROWS)rows=MINIMAP_MAX_ROWS;
-    for(int r=0;r<rows;r++){ rowMin[r]=2.0f; rowMax[r]=-2.0f; }
-    for(int i=0;i<aux->tot;i++){
-        Vector *v=GetLevel(i);
-        int r=(int)((((AuxData*)v->items[0])->y+1.0f)*0.5f*rows);
-        if(r<0)r=0;
-        if(r>=rows)r=rows-1;
-        if(!visibleOnly){ // nodes of a level are stored left to right
-            rowMin[r]=fminf(rowMin[r],((AuxData*)v->items[0])->x);
-            rowMax[r]=fmaxf(rowMax[r],((AuxData*)v->items[v->tot-1])->x);
-            continue;
-        }
-        for(int j=0;j<v->tot;j++){
-            AuxData *data=v->items[j];
-            if(!data->visible)continue;
-            rowMin[r]=fminf(rowMin[r],data->x);
-            rowMax[r]=fmaxf(rowMax[r],data->x);
-        }
-    }
-    int last=rows-1;
-    while(last>=0 && rowMin[last]>rowMax[last])last--;
-    for(int r=1;r<last;r++) // rows that fall between two levels continue the level above
-        if(rowMin[r]>rowMax[r] && rowMin[r-1]<=rowMax[r-1]){ rowMin[r]=rowMin[r-1]; rowMax[r]=rowMax[r-1]; }
-    float px=2.0f/minimapW; // one minimap pixel in tree coordinates
-    if(visibleOnly){
-        if(uiTheme)SetColor(9,105,218);
-        else SetColor(88,166,255);
-    }
-    else if(uiTheme)SetColor(175,184,193);
-    else SetColor(87,96,106);
-    SetWidth(1.0f);
-    for(int r=0;r<rows;r++){
-        if(rowMin[r]>rowMax[r])continue;
-        float x1=rowMin[r],x2=rowMax[r];
-        if(x2-x1<px){ x1-=px*0.5f; x2+=px*0.5f; }
-        float y=((r+0.5f)/rows)*2.0f-1.0f;
-        DrawLine(win,MinimapX(x1),MinimapY(y),MinimapX(x2),MinimapY(y),false);
-    }
+    if(uiTheme)SetColor(101,109,118);
+    else SetColor(139,148,158);
+    MinimapDrawGrid(win,gw,gh,1);
+    if(!selectedNode)return;
+    if(uiTheme)SetColor(9,105,218);
+    else SetColor(88,166,255);
+    MinimapDrawGrid(win,gw,gh,2);
 }
 
 static void RenderTreeMinimap(WindowData *win){
@@ -619,11 +610,7 @@ static void RenderTreeMinimap(WindowData *win){
     if(uiTheme)SetColor(255,255,255);
     else SetColor(22,27,34);
     DrawRectangle(win,MinimapX(0.0f),MinimapY(0.0f),minimapW/win->w,minimapH/win->h,true,0,false);
-    if(minimapH/aux->tot>=MINIMAP_EDGE_MIN_PX)MinimapEdges(win);
-    else{
-        MinimapSilhouette(win,false);
-        if(selectedNode)MinimapSilhouette(win,true);
-    }
+    MinimapEdges(win);
     int level=currentRound+2;
     if(level>=0 && level<aux->tot){
         SetColor(227,179,65);
