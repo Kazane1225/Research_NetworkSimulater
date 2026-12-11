@@ -432,7 +432,7 @@ function updateNetStats() {
     statAgents .textContent = n > 0 ? n : '—';
     statLeaders.textContent = n > 0 ? leaders : '—';
     statRounds .textContent = n > 0 ? rounds  : '—';
-    statLinks  .textContent = r >= 0 ? `${links}  (round ${r + 1})` : '—';
+    statLinks  .textContent = r >= 0 ? getLocale().ui.statsLinksRound(links, r + 1) : '—';
     statClasses.textContent = classes > 0 ? classes : '—';
     statUnique .textContent = n > 0 ? unique  : '—';
 
@@ -957,6 +957,36 @@ function applyLocaleToDOM() {
         const key = el.dataset.i18nHtml;
         if (L[key] !== undefined) el.innerHTML = L[key];
     });
+    document.querySelectorAll('[data-i18n-tip]').forEach(el => {
+        const key = el.dataset.i18nTip;
+        if (L[key] !== undefined) el.setAttribute('data-tip', L[key]);
+    });
+    document.querySelectorAll('[data-i18n-aria]').forEach(el => {
+        const key = el.dataset.i18nAria;
+        if (L[key] !== undefined) el.setAttribute('aria-label', L[key]);
+    });
+    renderRoundInfo();
+}
+
+// ── Round / agent counter (called from C on every canvas redraw) ──
+const roundInfoEl  = document.getElementById('round-info');
+const roundInfoRnd = roundInfoEl.querySelector('.round-info-round');
+const roundInfoAgt = roundInfoEl.querySelector('.round-info-agents');
+let roundInfoState = null;
+
+function renderRoundInfo() {
+    if (!roundInfoState) return;
+    const L = getLocale().ui;
+    const [r, t, n] = roundInfoState;
+    roundInfoRnd.textContent = L.roundInfo(r, t);
+    roundInfoAgt.textContent = L.agentInfo(n);
+}
+
+function updateRoundInfo(r, t, n) {
+    if (roundInfoState && roundInfoState[0] === r && roundInfoState[1] === t && roundInfoState[2] === n) return;
+    roundInfoState = [r, t, n];
+    roundInfoEl.hidden = false;
+    renderRoundInfo();
 }
 
 // ── Theme toggle ───────────────────────────────────────────────────
@@ -975,9 +1005,8 @@ function syncThemeToWasm() {
 function syncThemeBtn() {
     const light = getTheme() === 'light';
     themeBtn.classList.toggle('active', light);
-    themeBtn.setAttribute('data-tip', light
-        ? 'Switch to dark theme / ダークモード'
-        : 'Switch to light theme / ライトモード');
+    const L = getLocale().ui;
+    themeBtn.setAttribute('data-tip', light ? L.tipThemeDark : L.tipThemeLight);
 }
 
 function setTheme(theme) {
@@ -1009,6 +1038,7 @@ langBtn.addEventListener('click', () => {
     setLocale(getLang() === 'ja' ? 'en' : 'ja');
     syncLangBtn();
     applyLocaleToDOM();
+    syncThemeBtn();
     // Re-render any open panels immediately
     if (tutOpen)    renderTutStep();
     if (guidedOpen) renderGuidedStep();

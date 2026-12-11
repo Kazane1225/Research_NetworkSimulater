@@ -27,56 +27,56 @@
 
     <!-- Round navigation -->
     <span class="tb-label" data-i18n="tbRound">Round</span>
-    <button class="tb-btn icon-only" id="btn-prev-round" tabindex="-1" data-tip="Previous round  ↑"><i data-lucide="chevron-up"></i></button>
-    <button class="tb-btn icon-only" id="btn-next-round" tabindex="-1" data-tip="Next round  ↓"><i data-lucide="chevron-down"></i></button>
-    <button class="tb-btn icon-only" id="btn-add-round"  tabindex="-1" data-tip="Insert round  +"><i data-lucide="plus"></i></button>
-    <button class="tb-btn icon-only" id="btn-del-round"  tabindex="-1" data-tip="Delete round  −"><i data-lucide="minus"></i></button>
-    <button class="tb-btn icon-only" id="btn-clear-round" tabindex="-1" data-tip="Clear all links in round  Backspace"><i data-lucide="eraser"></i></button>
+    <button class="tb-btn icon-only" id="btn-prev-round" tabindex="-1" data-i18n-tip="tipPrevRound" data-tip="Previous round  ↑"><i data-lucide="chevron-up"></i></button>
+    <button class="tb-btn icon-only" id="btn-next-round" tabindex="-1" data-i18n-tip="tipNextRound" data-tip="Next round  ↓"><i data-lucide="chevron-down"></i></button>
+    <button class="tb-btn icon-only" id="btn-add-round"  tabindex="-1" data-i18n-tip="tipAddRound" data-tip="Insert round  +"><i data-lucide="plus"></i></button>
+    <button class="tb-btn icon-only" id="btn-del-round"  tabindex="-1" data-i18n-tip="tipDelRound" data-tip="Delete round  −"><i data-lucide="minus"></i></button>
+    <button class="tb-btn icon-only" id="btn-clear-round" tabindex="-1" data-i18n-tip="tipClearRound" data-tip="Clear all links in round  Backspace"><i data-lucide="eraser"></i></button>
 
     <div class="tb-sep"></div>
 
     <!-- Algorithm selector -->
     <span class="tb-label" data-i18n="tbAlgorithm">Algorithm</span>
     <div class="algo-group">
-        <button class="tb-btn active" id="algo-none" tabindex="-1" data-tip="No algorithm" data-i18n="btnNone">None</button>
-        <button class="tb-btn"        id="algo-stab" tabindex="-1" data-tip="Stabilizing counting" data-i18n="btnStabilizing">Stabilizing</button>
-        <button class="tb-btn"        id="algo-term" tabindex="-1" data-tip="Terminating counting" data-i18n="btnTerminating">Terminating</button>
+        <button class="tb-btn active" id="algo-none" tabindex="-1" data-i18n-tip="tipAlgoNone" data-tip="No algorithm" data-i18n="btnNone">None</button>
+        <button class="tb-btn"        id="algo-stab" tabindex="-1" data-i18n-tip="tipAlgoStab" data-tip="Stabilizing counting" data-i18n="btnStabilizing">Stabilizing</button>
+        <button class="tb-btn"        id="algo-term" tabindex="-1" data-i18n-tip="tipAlgoTerm" data-tip="Terminating counting" data-i18n="btnTerminating">Terminating</button>
     </div>
-    <button class="tb-btn" id="btn-step" tabindex="-1" data-tip="Execute one algorithm step  Space" disabled><i data-lucide="play"></i> <span data-i18n="btnStep">Step</span></button>
+    <button class="tb-btn" id="btn-step" tabindex="-1" data-i18n-tip="tipStep" data-tip="Execute one algorithm step  Space" disabled><i data-lucide="play"></i> <span data-i18n="btnStep">Step</span></button>
 
     <div class="tb-sep"></div>
 
     <!-- Network editing -->
     <span class="tb-label" data-i18n="tbEdit">Edit</span>
-    <button class="tb-btn" id="btn-delete-agent" tabindex="-1" data-tip="Delete selected agent  Del"><i data-lucide="user-x"></i> <span data-i18n="btnAgent">Agent</span></button>
-    <button class="tb-btn" id="btn-deselect"     tabindex="-1" data-tip="Deselect / cancel  Esc"><i data-lucide="x-circle"></i> <span data-i18n="btnDeselect">Deselect</span></button>
+    <button class="tb-btn" id="btn-delete-agent" tabindex="-1" data-i18n-tip="tipDeleteAgent" data-tip="Delete selected agent  Del"><i data-lucide="user-x"></i> <span data-i18n="btnAgent">Agent</span></button>
+    <button class="tb-btn" id="btn-deselect"     tabindex="-1" data-i18n-tip="tipDeselect" data-tip="Deselect / cancel  Esc"><i data-lucide="x-circle"></i> <span data-i18n="btnDeselect">Deselect</span></button>
 
     <div class="tb-sep"></div>
 
     <!-- History tree view -->
     <span class="tb-label" data-i18n="tbView">Tree</span>
-    <button class="tb-btn icon-only" id="btn-tree-zoom-in"  tabindex="-1" data-tip="Zoom in history tree  Z / Ctrl+wheel"><i data-lucide="zoom-in"></i></button>
-    <button class="tb-btn icon-only" id="btn-tree-zoom-out" tabindex="-1" data-tip="Zoom out history tree  X"><i data-lucide="zoom-out"></i></button>
-    <button class="tb-btn icon-only" id="btn-tree-fit"      tabindex="-1" data-tip="Fit whole tree / readable size  F"><i data-lucide="scan"></i></button>
+    <button class="tb-btn icon-only" id="btn-tree-zoom-in"  tabindex="-1" data-i18n-tip="tipZoomIn" data-tip="Zoom in history tree  Z / Ctrl+wheel"><i data-lucide="zoom-in"></i></button>
+    <button class="tb-btn icon-only" id="btn-tree-zoom-out" tabindex="-1" data-i18n-tip="tipZoomOut" data-tip="Zoom out history tree  X"><i data-lucide="zoom-out"></i></button>
+    <button class="tb-btn icon-only" id="btn-tree-fit"      tabindex="-1" data-i18n-tip="tipFit" data-tip="Fit whole tree / readable size  F"><i data-lucide="scan"></i></button>
 
     <div class="tb-sep"></div>
 
     <!-- File -->
-    <button class="tb-btn" id="btn-load" tabindex="-1" data-tip="Load network from file  L"><i data-lucide="folder-open"></i> <span data-i18n="btnLoad">Load</span></button>
-    <button class="tb-btn" id="btn-save" tabindex="-1" data-tip="Save network to file  S"><i data-lucide="save"></i> <span data-i18n="btnSave">Save</span></button>
+    <button class="tb-btn" id="btn-load" tabindex="-1" data-i18n-tip="tipLoad" data-tip="Load network from file  L"><i data-lucide="folder-open"></i> <span data-i18n="btnLoad">Load</span></button>
+    <button class="tb-btn" id="btn-save" tabindex="-1" data-i18n-tip="tipSave" data-tip="Save network to file  S"><i data-lucide="save"></i> <span data-i18n="btnSave">Save</span></button>
 
     <div class="tb-sep"></div>
 
     <!-- Options & Help -->
-    <button class="tb-btn" id="btn-options"  tabindex="-1" data-tip="Display options"><i data-lucide="settings-2"></i> <span data-i18n="btnOptions">Options</span></button>
-    <button class="tb-btn student-only" id="btn-glossary" tabindex="-1" data-tip="Concept glossary"><i data-lucide="book-open"></i> <span data-i18n="btnGlossary">Glossary</span></button>
-    <button class="tb-btn student-only" id="btn-tutorial" tabindex="-1" data-tip="UI overview tour"><i data-lucide="map"></i> <span data-i18n="btnTour">Tour</span></button>
-    <button class="tb-btn student-only" id="btn-learn"    tabindex="-1" data-tip="Interactive guided tutorial"><i data-lucide="graduation-cap"></i> <span data-i18n="btnLearn">Learn</span></button>
-    <button class="tb-btn student-only" id="btn-help"     tabindex="-1" data-tip="Keyboard reference  H"><i data-lucide="help-circle"></i> <span data-i18n="btnHelp">Help</span></button>
+    <button class="tb-btn" id="btn-options"  tabindex="-1" data-i18n-tip="tipOptions" data-tip="Display options"><i data-lucide="settings-2"></i> <span data-i18n="btnOptions">Options</span></button>
+    <button class="tb-btn student-only" id="btn-glossary" tabindex="-1" data-i18n-tip="tipGlossary" data-tip="Concept glossary"><i data-lucide="book-open"></i> <span data-i18n="btnGlossary">Glossary</span></button>
+    <button class="tb-btn student-only" id="btn-tutorial" tabindex="-1" data-i18n-tip="tipTour" data-tip="UI overview tour"><i data-lucide="map"></i> <span data-i18n="btnTour">Tour</span></button>
+    <button class="tb-btn student-only" id="btn-learn"    tabindex="-1" data-i18n-tip="tipLearn" data-tip="Interactive guided tutorial"><i data-lucide="graduation-cap"></i> <span data-i18n="btnLearn">Learn</span></button>
+    <button class="tb-btn student-only" id="btn-help"     tabindex="-1" data-i18n-tip="tipHelp" data-tip="Keyboard reference  H"><i data-lucide="help-circle"></i> <span data-i18n="btnHelp">Help</span></button>
 
     <div class="tb-sep"></div>
     <button class="tb-btn icon-only" id="btn-theme" tabindex="-1" data-tip="Switch to light theme / ライトモード"><i data-lucide="sun" class="theme-icon-sun"></i><i data-lucide="moon" class="theme-icon-moon"></i></button>
-    <button class="tb-btn" id="btn-lang" tabindex="-1" data-tip="Switch language / 言語切替">EN</button>
+    <button class="tb-btn" id="btn-lang" tabindex="-1" data-i18n-tip="tipLang" data-tip="Switch language / 言語切替">EN</button>
 
 </div>
 
@@ -162,6 +162,7 @@
     </div>
     <span class="panel-label" id="label-network" data-i18n="labelNetwork">Network</span>
     <span class="panel-label" id="label-history" data-i18n="labelHistory">History Tree</span>
+    <div id="round-info" hidden><div class="round-info-round"></div><div class="round-info-agents"></div></div>
 
     <!-- ── Action feedback toast (messages from the simulator) ── -->
     <div id="app-toast" role="status" aria-live="polite"><span class="app-toast-dot"></span><span class="app-toast-text"></span></div>
@@ -180,7 +181,7 @@
     <div id="net-stats">
         <div class="stats-header">
             <div class="stats-title" data-i18n="statsTitle">Network Stats</div>
-            <button type="button" id="net-stats-close" aria-label="Close network stats" data-tip="Hide Network Stats">✕</button>
+            <button type="button" id="net-stats-close" data-i18n-aria="ariaStatsClose" aria-label="Close network stats" data-i18n-tip="tipStatsHide" data-tip="Hide Network Stats">✕</button>
         </div>
         <div class="stats-grid">
             <span class="stats-label"><span data-i18n="statsAgents">Agents</span> <em>(n)</em></span>  <span class="stats-val" id="stat-agents">—</span>
@@ -191,7 +192,7 @@
             <span class="stats-label" data-i18n="statsUnique">Uniquely identified</span>              <span class="stats-val" id="stat-unique">—</span>
         </div>
     </div>
-    <button type="button" id="net-stats-show" data-i18n="statsShow" data-tip="Show Network Stats">Network Stats</button>
+    <button type="button" id="net-stats-show" data-i18n="statsShow" data-i18n-tip="tipStatsShow" data-tip="Show Network Stats">Network Stats</button>
 </div>
 
 <!-- ── Help modal ────────────────────────────────────────────────── -->
@@ -292,7 +293,7 @@
 <div id="tutorial-panel">
     <div id="tutorial-header">
         <span id="tutorial-indicator"></span>
-        <button id="tutorial-close" aria-label="Close tutorial">✕</button>
+        <button id="tutorial-close" data-i18n-aria="ariaTutClose" aria-label="Close tutorial">✕</button>
     </div>
     <div id="tutorial-title"></div>
     <div id="tutorial-body"></div>
@@ -307,7 +308,7 @@
     <div id="guided-header">
         <div id="guided-badge" data-i18n="guidedBadge">🎓 Learn</div>
         <span id="guided-indicator"></span>
-        <button id="guided-close" aria-label="Close">✕</button>
+        <button id="guided-close" data-i18n-aria="ariaClose" aria-label="Close">✕</button>
     </div>
     <div id="guided-tabs">
         <button class="guided-tab active" data-scenario="0" data-i18n="btnStabilizing">Stabilizing</button>

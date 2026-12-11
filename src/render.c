@@ -52,6 +52,10 @@ static const char *helpMessage[]={
 #define MINIMAP_SIZE (NODE_SIZE*4.0f)
 #define MINIMAP_MIN_SIZE 48.0f
 #define MINIMAP_MARGIN 12.0f
+#define MINIMAP_MIN_ASPECT 0.5f // shorter side / longer side
+#define MINIMAP_EDGE_MIN_PX 3.0f // level spacing below which edges collapse into a silhouette
+#define MINIMAP_VIEW_MIN_PX 6.0f
+#define MINIMAP_MAX_ROWS 256
 
 bool roundNodes=false;
 int renderLinks=0;
@@ -160,7 +164,10 @@ void ZoomTreeView(float factor,float sx,float sy){
     float hs=TreePanelWidth()/GetAuxData(0,0)->width;
     float vs=(float)win1->h/aux->tot;
     float r=treeRadius*factor;
-    if(factor<1.0f && r<=TreeFitRadius(hs,vs,TREE_AUTO_MAX_RADIUS)*1.001f)treeTargetRadius=-1.0f;
+    float fit=TreeFitRadius(hs,vs,TREE_AUTO_MAX_RADIUS);
+    // Zooming out stops at the current fit but keeps a node size instead of entering
+    // fit mode, so the view zooms (and the minimap returns) again once the tree grows.
+    if(factor<1.0f && r<=fit*1.001f)treeTargetRadius=fit>=TREE_AUTO_MIN_RADIUS?0.0f:fit;
     else treeTargetRadius=fminf(r,TREE_ZOOM_MAX_RADIUS);
     UpdateTreeView();
     treeCenterX=tx-vx/treeZoomX;
@@ -530,31 +537,7 @@ static void MinimapFrame(float x1,float y1,float x2,float y2){
     DrawLine(win1,MinimapX(x1),MinimapY(y2),MinimapX(x1),MinimapY(y1),false);
 }
 
-static void RenderTreeMinimap(WindowData *win){
-    minimapVisible=false;
-    if(treeZoomX<=1.001f && treeZoomY<=1.001f)return;
-    float pw=TreePanelWidth();
-    float cw=pw*treeZoomX,ch=win->h*treeZoomY;
-    float maxW=fminf(MINIMAP_SIZE,pw*0.35f),maxH=fminf(MINIMAP_SIZE,win->h*0.45f);
-    if(maxW<MINIMAP_MIN_SIZE || maxH<MINIMAP_MIN_SIZE)return;
-    float s=fminf(maxW/cw,maxH/ch);
-    minimapW=fmaxf(cw*s,MINIMAP_MIN_SIZE);
-    minimapH=fmaxf(ch*s,MINIMAP_MIN_SIZE);
-    minimapX=SeparatorX()+MINIMAP_MARGIN;
-    minimapY=MINIMAP_MARGIN;
-    minimapVisible=true;
-    PrepareRenderLine();
-    ClipRectPx((int)minimapX-2,(int)(win->h-minimapY-minimapH)-2,(int)minimapW+4,(int)minimapH+4);
-    if(uiTheme)SetColor(255,255,255);
-    else SetColor(22,27,34);
-    DrawRectangle(win,MinimapX(0.0f),MinimapY(0.0f),minimapW/win->w,minimapH/win->h,true,0,false);
-    int level=currentRound+2;
-    if(level>=0 && level<aux->tot){
-        SetColor(227,179,65);
-        SetWidth(1.0f);
-        float y=GetAuxData(level,0)->y;
-        DrawLine(win,MinimapX(-1.0f),MinimapY(y),MinimapX(1.0f),MinimapY(y),false);
-    }
+static void MinimapEdges(WindowData *win){
     SetWidth(1.0f);
     for(int i=1;i<aux->tot;i++)
         for(int j=0;j<GetLevel(i)->tot;j++){
@@ -568,14 +551,96 @@ static void RenderTreeMinimap(WindowData *win){
             else SetColor(139,148,158);
             DrawLine(win,MinimapX(data->x),MinimapY(data->y),MinimapX(parent->x),MinimapY(parent->y),false);
         }
+}
+
+// Too many levels per pixel for individual edges: draw the horizontal extent of the
+// levels that share each pixel row, which keeps the tree's outline visible at any size.
+static void MinimapSilhouette(WindowData *win,bool visibleOnly){
+    static float rowMin[MINIMAP_MAX_ROWS],rowMax[MINIMAP_MAX_ROWS];
+    int rows=(int)ceilf(minimapH);
+    if(rows>MINIMAP_MAX_ROWS)rows=MINIMAP_MAX_ROWS;
+    for(int r=0;r<rows;r++){ rowMin[r]=2.0f; rowMax[r]=-2.0f; }
+    for(int i=0;i<aux->tot;i++){
+        Vector *v=GetLevel(i);
+        int r=(int)((((AuxData*)v->items[0])->y+1.0f)*0.5f*rows);
+        if(r<0)r=0;
+        if(r>=rows)r=rows-1;
+        if(!visibleOnly){ // nodes of a level are stored left to right
+            rowMin[r]=fminf(rowMin[r],((AuxData*)v->items[0])->x);
+            rowMax[r]=fmaxf(rowMax[r],((AuxData*)v->items[v->tot-1])->x);
+            continue;
+        }
+        for(int j=0;j<v->tot;j++){
+            AuxData *data=v->items[j];
+            if(!data->visible)continue;
+            rowMin[r]=fminf(rowMin[r],data->x);
+            rowMax[r]=fmaxf(rowMax[r],data->x);
+        }
+    }
+    int last=rows-1;
+    while(last>=0 && rowMin[last]>rowMax[last])last--;
+    for(int r=1;r<last;r++) // rows that fall between two levels continue the level above
+        if(rowMin[r]>rowMax[r] && rowMin[r-1]<=rowMax[r-1]){ rowMin[r]=rowMin[r-1]; rowMax[r]=rowMax[r-1]; }
+    float px=2.0f/minimapW; // one minimap pixel in tree coordinates
+    if(visibleOnly){
+        if(uiTheme)SetColor(9,105,218);
+        else SetColor(88,166,255);
+    }
+    else if(uiTheme)SetColor(175,184,193);
+    else SetColor(87,96,106);
+    SetWidth(1.0f);
+    for(int r=0;r<rows;r++){
+        if(rowMin[r]>rowMax[r])continue;
+        float x1=rowMin[r],x2=rowMax[r];
+        if(x2-x1<px){ x1-=px*0.5f; x2+=px*0.5f; }
+        float y=((r+0.5f)/rows)*2.0f-1.0f;
+        DrawLine(win,MinimapX(x1),MinimapY(y),MinimapX(x2),MinimapY(y),false);
+    }
+}
+
+static void RenderTreeMinimap(WindowData *win){
+    minimapVisible=false;
+    if(treeZoomX<=1.001f && treeZoomY<=1.001f)return;
+    float pw=TreePanelWidth();
+    float cw=pw*treeZoomX,ch=win->h*treeZoomY;
+    float maxW=fminf(MINIMAP_SIZE,pw*0.35f),maxH=fminf(MINIMAP_SIZE,win->h*0.45f);
+    if(maxW<MINIMAP_MIN_SIZE || maxH<MINIMAP_MIN_SIZE)return;
+    float s=fminf(maxW/cw,maxH/ch);
+    minimapW=cw*s;
+    minimapH=ch*s;
+    float minSide=fmaxf(MINIMAP_MIN_SIZE,fmaxf(minimapW,minimapH)*MINIMAP_MIN_ASPECT);
+    minimapW=fminf(fmaxf(minimapW,minSide),maxW);
+    minimapH=fminf(fmaxf(minimapH,minSide),maxH);
+    minimapX=SeparatorX()+MINIMAP_MARGIN;
+    minimapY=MINIMAP_MARGIN;
+    minimapVisible=true;
+    PrepareRenderLine();
+    ClipRectPx((int)minimapX-2,(int)(win->h-minimapY-minimapH)-2,(int)minimapW+4,(int)minimapH+4);
+    if(uiTheme)SetColor(255,255,255);
+    else SetColor(22,27,34);
+    DrawRectangle(win,MinimapX(0.0f),MinimapY(0.0f),minimapW/win->w,minimapH/win->h,true,0,false);
+    if(minimapH/aux->tot>=MINIMAP_EDGE_MIN_PX)MinimapEdges(win);
+    else{
+        MinimapSilhouette(win,false);
+        if(selectedNode)MinimapSilhouette(win,true);
+    }
+    int level=currentRound+2;
+    if(level>=0 && level<aux->tot){
+        SetColor(227,179,65);
+        SetWidth(1.0f);
+        float y=GetAuxData(level,0)->y;
+        DrawLine(win,MinimapX(-1.0f),MinimapY(y),MinimapX(1.0f),MinimapY(y),false);
+    }
     if(uiTheme)SetColor(208,215,222);
     else SetColor(48,54,61);
     SetWidth(1.0f);
     MinimapFrame(-1.0f,-1.0f,1.0f,1.0f);
+    float hw=fmaxf(1.0f/treeZoomX,MINIMAP_VIEW_MIN_PX/minimapW);
+    float hh=fmaxf(1.0f/treeZoomY,MINIMAP_VIEW_MIN_PX/minimapH);
     if(uiTheme)SetColor(9,105,218);
     else SetColor(88,166,255);
     SetWidth(2.0f);
-    MinimapFrame(treeCenterX-1.0f/treeZoomX,treeCenterY-1.0f/treeZoomY,treeCenterX+1.0f/treeZoomX,treeCenterY+1.0f/treeZoomY);
+    MinimapFrame(treeCenterX-hw,treeCenterY-hh,treeCenterX+hw,treeCenterY+hh);
 }
 
 void RenderWindow1(WindowData *win){
@@ -627,12 +692,16 @@ void RenderWindow1(WindowData *win){
     if(uiTheme)SetFontOutlineColor(0.957f,0.965f,0.973f);
     else SetFontOutlineColor(0.0f,0.0f,0.0f);
     if(network){
+        #ifdef __EMSCRIPTEN__
+        // Drawn as HTML so it can be localized; the bitmap font only covers ASCII.
+        EM_ASM({ if (typeof updateRoundInfo === 'function') updateRoundInfo($0,$1,$2); },currentRound+1,network->rounds->tot,network->entities->tot);
+        #else
         if(uiTheme)SetFontColor(0.259f,0.290f,0.325f,1.0f);
         else SetFontColor(0.545f,0.580f,0.620f,1.0f);
         PrintString(-win->aspect+0.025f,-1.0f+0.01f,false,"Round %d of %d",currentRound+1,network->rounds->tot);
         if(network->entities->tot==1)PrintString(-win->aspect+0.025f,-1.0f+0.07f,false,"1 agent");
         else PrintString(-win->aspect+0.025f,-1.0f+0.07f,false,"%d agents",network->entities->tot);
-
+        #endif
     }
     if(renderMessage){
         if(uiTheme)SetFontColor(0.035f,0.412f,0.855f,1.0f);
