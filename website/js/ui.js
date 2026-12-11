@@ -42,12 +42,47 @@ function _showError(msg) {
 }
 window.addEventListener('error', e => _showError(`JS Error: ${e.message}\n${e.filename}:${e.lineno}`));
 
+// Emscripten defines Module._* stubs before the runtime is ready; calling them aborts.
+let wasmReady = false;
+function wasmHas(name) { return wasmReady && typeof Module['_' + name] === 'function'; }
+
 var Module = {
     canvas,
     onAbort:  msg => _showError(`WASM Abort:\n${msg}`),
     onExit:   code => { if (code !== 0) _showError(`WASM terminated (exit code ${code})\nCheck the browser console (F12) for SDL / WebGL errors from [wasm]`); },
     printErr: msg => { console.error('[wasm]', msg); },
+    onRuntimeInitialized: () => {
+        wasmReady = true;
+        if (typeof syncThemeToWasm === 'function') syncThemeToWasm();
+    },
 };
+
+// ── Action feedback toast (called from C via DisplayMessage) ──
+const appToast     = document.getElementById('app-toast');
+const appToastText = appToast.querySelector('.app-toast-text');
+let appToastTimer  = null;
+
+function translateAppMessage(msg) {
+    const M = getLocale().messages || {};
+    if (M[msg] !== undefined) return M[msg];
+    const step = /^Execute step (\d+)$/.exec(msg);
+    if (step && M.executeStep) return M.executeStep(step[1]);
+    return msg;
+}
+
+function showAppMessage(msg) {
+    appToastText.textContent = translateAppMessage(msg);
+    appToast.classList.toggle('error', /^(Cannot|Failed)/.test(msg));
+    if (appToast.classList.contains('visible')) {
+        appToast.classList.remove('bump');
+        void appToast.offsetWidth;
+        appToast.classList.add('bump');
+    } else {
+        appToast.classList.add('visible');
+    }
+    clearTimeout(appToastTimer);
+    appToastTimer = setTimeout(() => appToast.classList.remove('visible', 'bump'), 2400);
+}
 
 // ── Synthetic keyboard dispatch ───────────────────────────────
 // Emscripten registers its listener on window (capture phase).
@@ -231,17 +266,35 @@ bindToolbarKeyButton('btn-prev-round', 'ArrowUp', 'ArrowUp', { repeat: true });
 bindToolbarKeyButton('btn-next-round', 'ArrowDown', 'ArrowDown', { repeat: true });
 bindToolbarKeyButton('btn-add-round', '+', 'Equal', {
     repeat: true,
-    readRepeatState: () => typeof Module._GetNumRounds === 'function' ? Module._GetNumRounds() : null,
+    readRepeatState: () => wasmHas('GetNumRounds') ? Module._GetNumRounds() : null,
 });
 bindToolbarKeyButton('btn-del-round', '-', 'Minus', {
     repeat: true,
-    readRepeatState: () => typeof Module._GetNumRounds === 'function' ? Module._GetNumRounds() : null,
+    readRepeatState: () => wasmHas('GetNumRounds') ? Module._GetNumRounds() : null,
 });
 bindToolbarKeyButton('btn-clear-round', 'Backspace', 'Backspace');
 bindToolbarKeyButton('btn-step', ' ', 'Space');
 bindToolbarKeyButton('btn-delete-agent', 'Delete', 'Delete');
 bindToolbarKeyButton('btn-deselect', 'Escape', 'Escape');
+bindToolbarKeyButton('btn-tree-zoom-in', 'z', 'KeyZ', { repeat: true });
+bindToolbarKeyButton('btn-tree-zoom-out', 'x', 'KeyX', { repeat: true });
+bindToolbarKeyButton('btn-tree-fit', 'f', 'KeyF');
 bindToolbarKeyButton('btn-load', 'l', 'KeyL');
+
+// Ctrl+wheel and trackpad pinch (reported as ctrlKey wheel) zoom the history tree
+// instead of the page. Runs in the capture phase so SDL never sees the event.
+window.addEventListener('wheel', e => {
+    if (!e.ctrlKey || e.target !== canvas || !wasmHas('TreeZoomAt')) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * canvas.width / rect.width;
+    const y = (e.clientY - rect.top) * canvas.height / rect.height;
+    const unit = e.deltaMode === 1 ? 0.05 : e.deltaMode === 2 ? 1 : 0.0025;
+    const factor = Math.min(2, Math.max(0.5, Math.exp(-e.deltaY * unit)));
+    if (Module._TreeZoomAt(factor, x, y)) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+}, { capture: true, passive: false });
 bindToolbarKeyButton('btn-save', 's', 'KeyS');
 
 // ── Options popover ───────────────────────────────────────────
@@ -331,6 +384,9 @@ window.addEventListener('keydown', e => {
     }
 }, true);
 // ── Network stats panel ───────────────────────────────
+const netStatsPanel = document.getElementById('net-stats');
+const netStatsShow  = document.getElementById('net-stats-show');
+const netStatsToggle = document.getElementById('opt-net-stats-toggle');
 const statAgents  = document.getElementById('stat-agents');
 const statLeaders = document.getElementById('stat-leaders');
 const statRounds  = document.getElementById('stat-rounds');
@@ -338,8 +394,28 @@ const statLinks   = document.getElementById('stat-links');
 const statClasses = document.getElementById('stat-classes');
 const statUnique  = document.getElementById('stat-unique');
 
+function setNetStatsVisible(visible) {
+    netStatsPanel.classList.toggle('hidden', !visible);
+    netStatsShow.classList.toggle('visible', !visible);
+    netStatsToggle.classList.toggle('on', visible);
+    try { localStorage.setItem('netStatsVisible', visible ? '1' : '0'); } catch (_) {}
+}
+
+document.getElementById('net-stats-close').addEventListener('click', () => setNetStatsVisible(false));
+netStatsShow.addEventListener('click', () => setNetStatsVisible(true));
+document.getElementById('opt-net-stats').addEventListener('click', () => {
+    setNetStatsVisible(netStatsPanel.classList.contains('hidden'));
+});
+
+// Restore preference (default: visible)
+try {
+    setNetStatsVisible(localStorage.getItem('netStatsVisible') !== '0');
+} catch (_) {
+    setNetStatsVisible(true);
+}
+
 function updateNetStats() {
-    if (typeof Module._GetNumAgents !== 'function') return;
+    if (!wasmHas('GetNumAgents')) return;
     const n       = Module._GetNumAgents();
     const leaders = Module._GetNumLeaders();
     const rounds  = Module._GetNumRounds();
@@ -351,7 +427,7 @@ function updateNetStats() {
     statAgents .textContent = n > 0 ? n : '—';
     statLeaders.textContent = n > 0 ? leaders : '—';
     statRounds .textContent = n > 0 ? rounds  : '—';
-    statLinks  .textContent = r >= 0 ? `${links}  (round ${r + 1})` : '—';
+    statLinks  .textContent = r >= 0 ? getLocale().ui.statsLinksRound(links, r + 1) : '—';
     statClasses.textContent = classes > 0 ? classes : '—';
     statUnique .textContent = n > 0 ? unique  : '—';
 
@@ -534,14 +610,14 @@ window.addEventListener('keydown', e => {
 let guidedStepFired = false;  // set to true when user presses Step/Space
 
 function rootGuessMatchesN() {
-    return typeof Module._GetRootGuess === 'function' &&
-           typeof Module._GetNumAgents === 'function' &&
+    return wasmHas('GetRootGuess') &&
+           wasmHas('GetNumAgents') &&
            Module._GetNumAgents() > 0 &&
            Module._GetRootGuess() === Module._GetNumAgents();
 }
 
 function agentSelected() {
-    return typeof Module._GetSelectedEntity === 'function' && Module._GetSelectedEntity() >= 0;
+    return wasmHas('GetSelectedEntity') && Module._GetSelectedEntity() >= 0;
 }
 
 // Trigger functions (locale-independent). Indices must match guidedStab / guidedTerm.
@@ -581,7 +657,7 @@ function getScenarios() {
 
 // Reload the tutorial network and clear algorithm state for a Learn scenario.
 function prepareLearnNetwork() {
-    if (typeof Module._TutorialLoadNetwork !== 'function') return false;
+    if (!wasmHas('TutorialLoadNetwork')) return false;
     Module._TutorialLoadNetwork();
     if (algoState !== 0) cycleAlgoTo(0);
     return true;
@@ -751,14 +827,14 @@ let stepCommentaryTimer = null;
 let stepToastTimer      = null;
 
 function captureModuleState() {
-    if (typeof Module._GetNumAgents !== 'function') return null;
+    if (!wasmHas('GetNumAgents')) return null;
     const n = Module._GetNumAgents();
     if (n === 0) return null;
     return {
         n,
         unique:    Module._GetNumUniqueAgents(),
         classes:   Module._GetNumAnonymityClasses(),
-        rootGuess: typeof Module._GetRootGuess === 'function' ? Module._GetRootGuess() : -1,
+        rootGuess: wasmHas('GetRootGuess') ? Module._GetRootGuess() : -1,
     };
 }
 
@@ -832,7 +908,72 @@ function applyLocaleToDOM() {
         const key = el.dataset.i18nHtml;
         if (L[key] !== undefined) el.innerHTML = L[key];
     });
+    document.querySelectorAll('[data-i18n-tip]').forEach(el => {
+        const key = el.dataset.i18nTip;
+        if (L[key] !== undefined) el.setAttribute('data-tip', L[key]);
+    });
+    document.querySelectorAll('[data-i18n-aria]').forEach(el => {
+        const key = el.dataset.i18nAria;
+        if (L[key] !== undefined) el.setAttribute('aria-label', L[key]);
+    });
+    renderRoundInfo();
 }
+
+// ── Round / agent counter (called from C on every canvas redraw) ──
+const roundInfoEl  = document.getElementById('round-info');
+const roundInfoRnd = roundInfoEl.querySelector('.round-info-round');
+const roundInfoAgt = roundInfoEl.querySelector('.round-info-agents');
+let roundInfoState = null;
+
+function renderRoundInfo() {
+    if (!roundInfoState) return;
+    const L = getLocale().ui;
+    const [r, t, n] = roundInfoState;
+    roundInfoRnd.textContent = L.roundInfo(r, t);
+    roundInfoAgt.textContent = L.agentInfo(n);
+}
+
+function updateRoundInfo(r, t, n) {
+    if (roundInfoState && roundInfoState[0] === r && roundInfoState[1] === t && roundInfoState[2] === n) return;
+    roundInfoState = [r, t, n];
+    roundInfoEl.hidden = false;
+    renderRoundInfo();
+}
+
+// ── Theme toggle ───────────────────────────────────────────────────
+const themeBtn = document.getElementById('btn-theme');
+
+function getTheme() {
+    return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+}
+
+function syncThemeToWasm() {
+    if (wasmHas('SetUiTheme')) {
+        Module._SetUiTheme(getTheme() === 'light' ? 1 : 0);
+    }
+}
+
+function syncThemeBtn() {
+    const light = getTheme() === 'light';
+    themeBtn.classList.toggle('active', light);
+    const L = getLocale().ui;
+    themeBtn.setAttribute('data-tip', light ? L.tipThemeDark : L.tipThemeLight);
+}
+
+function setTheme(theme) {
+    const next = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('theme', next); } catch (_) {}
+    syncThemeBtn();
+    syncThemeToWasm();
+}
+
+themeBtn.addEventListener('click', () => {
+    setTheme(getTheme() === 'light' ? 'dark' : 'light');
+});
+
+syncThemeBtn();
+syncThemeToWasm();
 
 // ── Language toggle ────────────────────────────────────────────────
 const langBtn = document.getElementById('btn-lang');
@@ -848,6 +989,7 @@ langBtn.addEventListener('click', () => {
     setLocale(getLang() === 'ja' ? 'en' : 'ja');
     syncLangBtn();
     applyLocaleToDOM();
+    syncThemeBtn();
     // Re-render any open panels immediately
     if (tutOpen)    renderTutStep();
     if (guidedOpen) renderGuidedStep();
