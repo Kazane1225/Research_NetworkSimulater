@@ -1169,9 +1169,10 @@ body.modal-open { overflow: hidden; }
 }
 
 /* ── Action feedback toast ───────────────────────────────── */
+/* Bottom centre: the top of the history tree panel holds its minimap. */
 #app-toast {
     position: absolute;
-    top: 12px;
+    bottom: 14px;
     left: 50%;
     z-index: 20;
     display: flex;
@@ -1191,7 +1192,7 @@ body.modal-open { overflow: hidden; }
     pointer-events: none;
     user-select: none;
     opacity: 0;
-    transform: translate(-50%, -8px);
+    transform: translate(-50%, 8px);
     transition: opacity 0.18s ease, transform 0.18s ease;
 }
 #app-toast.visible {
