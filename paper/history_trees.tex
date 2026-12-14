@@ -46,7 +46,7 @@ Supervisor: Giovanni Viglietta}
 \begin{center}
 \small
 Bachelor's thesis draft, extending the midterm poster of mid-October 2026.\\
-It covers the simulator as of 15~December 2026, including the revisions of 12~October, 6--11~December, and the layout trim of 15~December.
+It covers the simulator as of 15~December 2026, including the revisions of 12~October, 6--11~December, and the two middle-edit fixes of 15~December.
 \end{center}
 \vspace{-0.4em}
 
@@ -65,10 +65,13 @@ On 12~October that second path was removed.
 The displayed tree is now constructed directly, one level per round, from the multiset of classes each agent hears from.
 A middle edit keeps the unaffected prefix and replays only the suffix.
 Through December the same tool became readable at that scale: a rasterized minimap, English and Japanese labels, and a side-by-side copy of the original simulator for comparison.
-One cost remained inside a middle edit: each discarded level laid the auxiliary tables out again, and the replay then laid them out once more.
-On 15~December the discard stopped doing that layout.
-A headless run on a six-agent ring cut one middle edit of a \(4000\)-round execution from \(3.08\,\mathrm{s}\) to \(0.33\,\mathrm{s}\), and the tree was unchanged.
-Against the original simulator, one middle insert on the 36-agent static example fell from \(94.7\,\mathrm{ms}\) to \(0.56\,\mathrm{ms}\).
+Two costs remained inside a middle edit, and each was quadratic in the execution length.
+Each discarded level laid the auxiliary tables out again, and every new tree node walked up to the root to update a field that nothing read any longer.
+Both were removed on 15~December.
+A headless run on a six-agent ring cut one middle edit of a \(4000\)-round execution from \(3.08\,\mathrm{s}\) to \(0.33\,\mathrm{s}\) by the first change, and the tree was unchanged.
+After both changes the time grows linearly with the execution length, and on another host the same edit takes \(8\,\mathrm{ms}\).
+Against the original simulator, which needs \(298\,\mathrm{s}\) for it, that is a factor of more than \(30000\).
+On the 36-agent static example one middle insert falls from \(55.9\,\mathrm{ms}\) to \(0.38\,\mathrm{ms}\).
 The May tables are still the browser measurements of the last-round path.
 They are not a timing of the October construction.
 \end{abstract}
@@ -100,7 +103,7 @@ Second, the window assumed that the user already knew the vocabulary.
 A newcomer could not tell a vista from a distinguishable class, or a stabilizing guess from a terminating halt.
 
 The work through the midterm poster attacked both problems, and it finished the first only for edits at the end of the timeline.
-This thesis states the model, the midterm algorithm, the construction that replaced it on 12~October, the layout trim of 15~December, the interface work through 11~December, and both the midterm measurements and a headless timing of that trim.
+This thesis states the model, the midterm algorithm, the construction that replaced it on 12~October, the two middle-edit fixes of 15~December, the interface work through 11~December, the midterm measurements, a headless timing of those fixes, and a headless comparison of the three builds the site publishes.
 The contributions are the following.
 
 \begin{enumerate}
@@ -116,8 +119,10 @@ The tree no longer depends on per-agent copies, and the leader's node stays the 
 \label{sec:model}
 
 An execution is a sequence of rounds.
+Throughout, \(n\) is the number of agents and \(R\) the number of rounds, numbered \(0,\ldots,R-1\).
 In one round every agent may send messages along the directed links that are active in that round.
-A link from \(i\) to \(j\) of multiplicity \(m\) delivers \(m\) copies of \(i\)'s message to \(j\).
+A link from \(i\) to \(j\) of multiplicity \(k\) delivers \(k\) copies of \(i\)'s message to \(j\).
+The source code calls a link of one round an \emph{interaction}, and this thesis uses both words.
 Agents are anonymous.
 What distinguishes them is the \emph{input}, a non-negative integer, together with the messages they have received.
 Input \(0\) is a leader.
@@ -129,7 +134,7 @@ A \emph{history tree} organises that information by time~\cite{diluna2022,viglie
 Level \(0\) partitions the agents by input.
 The node of an agent at level \(r+1\) is determined by its node at level \(r\), its input, its outdegree in round \(r\) when outdegree is known, and the multiset of level-\(r\) nodes from which it received messages in round \(r\), with multiplicity.
 Two agents who agree on all of those fields are still indistinguishable, and they occupy one node.
-The integer stored with that node, its \emph{anonymity}, is the number of agents in the class.
+The integer stored with that node, its \emph{anonymity} \(\mathbf{a}(u)\) for a node \(u\), is the number of agents in the class.
 Anonymity \(1\) means the agent is unique.
 Edges from a node to its children, drawn in black, are the succession of classes.
 Edges from a node back to the previous-level nodes it heard from, drawn in red, are the messages.
@@ -144,7 +149,7 @@ On a level where every visible node is non-branching, two classes \(u\) and \(v\
 \label{eq:ratio}
 m(v,u')\,\mathbf{a}(u) = m(u,v')\,\mathbf{a}(v),
 \end{equation}
-where \(u'\) and \(v'\) are the unique children and \(m\) is the multiplicity of the red edge.
+where \(u'\) and \(v'\) are the unique children of \(u\) and \(v\), and \(m(v,u')\) is the multiplicity of the red edge from \(u'\) to \(v\): the number of messages each agent of \(u'\) received from agents of \(v\).
 The identity counts the same messages from both ends, so it assumes the links between the two classes are bidirectional~\cite{viglietta2024}.
 The simulator also lets a user draw one-way links, and the stabilizing algorithm then needs a red edge in each direction before it uses the pair.
 The leader's anonymity is \(1\).
@@ -343,7 +348,7 @@ Add or delete an agent & any & rebuild from the root \\
 \bottomrule
 \end{tabular}
 \caption{Which part of the tree an edit resimulates.
-\(R\) is the number of rounds after the edit.
+\(R\) is the number of rounds after the edit, and \(t\) is the round the edit touches.
 Level \(0\) is the input layer; round \(r\) produces level \(r+1\).
 A prefix is reused only when every agent's leaf can be walked back to the kept level.}
 \label{tab:edits}
@@ -356,32 +361,63 @@ If the prefix is missing, because the network was just loaded or an agent was ad
 The replay is split into a begin step, a per-round step, and a finish step.
 The interactive path runs the whole suffix before it returns, and the finish step builds the auxiliary tables from the finished tree.
 
-One round with \(m\) interactions costs a counting pass over the interactions, a sort of each receiver's incoming list, and, for each agent, a scan of the children of its current node.
-A node has at most \(n\) children and an observation list has length at most \(n\), so the scan is \(\bigO{n^3}\) in the worst case and the sort is \(\bigO{m\log m}\).
-Resimulating a suffix of \(S\) rounds in the history tree therefore costs
+The costs below use the following symbols.
+As in Section~\ref{sec:model}, \(n\) is the number of agents and \(R\) the number of rounds.
+Round \(r\) has \(\ell_r\) links, and agent \(i\) receives \(\ell_{r,i}\) of them, so that \(\sum_i \ell_{r,i} = \ell_r\).
+A link is counted once whatever its multiplicity: links with the same sender and receiver are stored as one entry with a multiplicity, so \(\ell_r \le n^2\).
+One round costs a counting pass over the interactions, a sort of each receiver's incoming list, a scan of the children of each agent's current node, and the creation of the nodes that are new.
+The counting pass is \(\bigO{n+\ell_r}\), and the sorts together are \(\bigO{\sum_i \ell_{r,i}\log \ell_{r,i}} \subseteq \bigO{\ell_r\log \ell_r}\).
+After duplicate senders are added up, agent \(i\) holds a list of length \(u_i \le \min(n, \ell_{r,i})\).
+It compares that list with at most \(c\) children of its node, and \(c\) is at most the anonymity of the node, hence at most \(n\).
+Each comparison reads at most \(u_i+3\) fields, and \(\sum_i u_i \le \ell_r\), so the scan is \(\bigO{n(n+\ell_r)}\), which is \(\bigO{n^3}\) when every ordered pair interacts.
+A new node receives its red edges in sorted order, with a binary search for each, and that cost is inside the sort bound.
+
+One round therefore costs
 \[
-\sum_{r} \bigl(m_r\log m_r + n^3\bigr),
+T_r = \bigO{n + \ell_r\log \ell_r + n(n+\ell_r)},
 \]
-which does not depend on how many rounds precede the suffix.
+which does not depend on how many rounds precede round \(r\).
 That is the part of the October change that is linear: the per-round work no longer walks per-agent views whose size grows with the round index.
 
-Let \(N\) be the number of nodes in the tree, at most \(n\) per level.
-Widths, coordinates, and anonymities are recomputed over the whole tree when a level is added, and again when the tables are rebuilt at the end of a replay, so that part is \(\bigO{N}\).
-Until 15~December, dropping a level did the same recomputation.
+Until 15~December one more cost hid in node creation.
+To maintain the newest round in each subtree, a field named \code{maxBornRound}, the function \code{AddHistoryTreeChild} walked from the new node's parent up to the root.
+The only reader of that field was \code{TrimHistoryTreeToRound}.
+Only the checkpoint path of Section~\ref{sec:midterm} called that function, and network execution no longer did.
+The walk nevertheless ran, so a node created at level \(r+1\) cost \(\bigO{r}\) more, and round \(r\) cost \(T_r + \bigO{\nu_r\, r}\), where \(\nu_r \le n\) is the number of nodes the round creates.
+On 15~December the walk was deleted, together with the field, its companion \code{bornRound}, and the uncalled function.
+
+Let \(N\) be the number of nodes in the tree, one root and at most \(n\) on each of the \(R+1\) levels, so \(N \le n(R+1)+1\).
+Let \(E\) be the number of red edges; each comes from one link, so \(E \le \sum_r \ell_r\).
+\code{ComputeAuxData} lays the whole tree out in \(\bigO{N+E}\): one pass allocates the auxiliary nodes, one fills widths from the deepest level up, one assigns coordinates, one resolves red edges through a per-level hash map, and one sums anonymities.
+\code{AppendAuxDataOneLevel} resolves red edges for the new level only, but it recomputes widths, coordinates, and anonymities over the whole tree, so it is \(\bigO{N}\) plus the red edges of one level.
+Until 15~December, dropping a level did the same \(\bigO{N}\) recomputation.
 A middle edit at round \(t\) removes \(S = R - t\) levels, so the trim alone was \(\bigO{S \cdot N}\), quadratic in the execution length for an edit near round \(0\), and the finish step then rebuilt the tables anyway.
 \code{DropAuxDataLastLevel} now frees the deepest auxiliary level and clears the child lists on the level above it, and it leaves the layout stale.
 The replay's begin step uses that drop.
 The finish step calls \code{ComputeAuxData} once.
 A last-round link edit drops one level the same way and then calls \code{AppendAuxDataOneLevel}, which is the single layout of that edit.
 Deleting the last round still lays the remainder out on the spot: no later rebuild runs, and the shortened tree is what the page draws.
-A middle edit is therefore one \(\bigO{N}\) layout plus the suffix sum above, rather than one layout per discarded level.
-Section~\ref{sec:measure} times the difference.
-The measured time still grows faster than linearly in the number of rounds.
-After this change that growth is the suffix of Algorithm~\ref{alg:round}, not the layout.
+
+Collecting the pieces, a middle edit at round \(t\) first checks that every agent's leaf reaches level \(t\), in \(\bigO{nS}\).
+It then frees the discarded levels, which costs \(\bigO{n}\) per node for its removal from the parent's child list plus the size of its red-edge list, and so stays within the round terms below.
+Next it replays rounds \(t,\ldots,R-1\).
+Finally it lays the tree out once.
+In total,
+\[
+O\Bigl(\sum_{r=t}^{R-1}\bigl(\ell_r\log \ell_r + n(n+\ell_r)\bigr) \;+\; N + E\Bigr),
+\]
+which for a fixed network is linear in the number of rounds.
+Before 15~December two further terms sat inside that sum.
+The per-level layout added \(\bigO{S\cdot N}\).
+The replay recreates every node of levels \(t+1,\ldots,R\), at most \(nS\) of them, so the ancestor walk added \(\bigO{nSR}\).
+For an edit near round \(0\) both terms are quadratic in \(R\).
+Section~\ref{sec:measure} times the removal of each.
+A last-round link edit costs \(T_{R-1}\) plus one \(\bigO{N}\) layout.
 
 The old append was described, for the merge-based code, as falling from \(\bigO{R\,n^2}\) to \(\bigO{n^2}\) for the last-round simulation, and from \(\bigO{R\,n^3}\) to \(\bigO{n^2}\) for the history extension.
 Those bounds describe the midterm path, and they leave out the same \(\bigO{N}\) layout pass.
 The October path removes the views those bounds were counting.
+Measured against \(T_r\), an \(\bigO{n^2}\) history step holds only when a round has \(\bigO{n}\) interactions.
 
 The construction is a simulator algorithm, not a distributed one.
 It reads the whole interaction list of the round, which no single agent can see.
@@ -526,6 +562,13 @@ Table~\ref{tab:trim} reports the mean of those two edits over three repetitions.
 The ``before'' column is the same program compiled from the source immediately before the change.
 A digest of every auxiliary field and of each agent's leaf agreed between the two binaries at \(200\), \(500\), and every length in the table.
 From \(1000\) to \(4000\) rounds the execution length grows by a factor of four and the new middle-edit time grows by about eighteen, so the remaining cost is not the linear layout pass.
+It was the \(nSR\) term of Section~\ref{sec:direct}, the ancestor walk on node creation.
+To test that, this branch was built on the host of Table~\ref{tab:prev} with only that walk deleted, and the two builds were timed in one separate, paired run of the same harness.
+The digests agreed with the unmodified build at \(1000\), \(2000\), \(4000\), and \(8000\) rounds.
+At those four lengths the middle edit took \(13.7\), \(60.7\), \(246\), and \(1802\,\mathrm{ms}\) with the walk, and \(2.2\), \(3.8\), \(8.1\), and \(21.7\,\mathrm{ms}\) without it.
+With the walk the time roughly quadruples when the length doubles, and without it the time roughly doubles.
+The walk was then removed from both published builds.
+On the same \(2000\) random networks the \(79419\) per-edit digests were identical before and after the removal, and identical to a rebuild from round zero.
 An edit applied to every round costs essentially the same as the middle column, because it also replays from round zero.
 
 \begin{table}[H]
@@ -559,36 +602,73 @@ That table and Figure~\ref{fig:segments} remain the evidence for the claim that 
 The poster's own line on middle edits is that they were not faster.
 The checkpoint path that had sped them up was removed on 9~July, so a middle edit at the poster again ran the original simulator: every round is applied to each agent's view, and the views are then merged.
 That is the program published as Prev.
-Table~\ref{tab:prev} times one middle insert on four saved examples, Prev against this branch.
+Table~\ref{tab:prev} times one middle insert on four saved examples in the three builds the site publishes: Prev, the pseudo multi-thread build, and this branch.
+The three sources are the ones the Pages workflow deploys: Prev is the \code{prev-site} branch, the pseudo multi-thread build is \code{cursor/multi-thread-260e} at commit \code{3d993a3}, and this branch is \code{feature/improve\_algorithm} at commit \code{2ca0a0c}.
+Both of the last two include the removal of the ancestor walk, and the pseudo multi-thread build also received the layout trim of 15~December, which it had lacked.
+The \code{prev-site} branch holds only the compiled page, so Prev was rebuilt from the original source on \code{main}, whose \code{ExecuteNetwork} is the one in that page.
 The insert is the toolbar action: copy the previous round's links into a new round at index \(R/2\), then recompute.
 Prev calls \code{ExecuteNetwork}.
-This branch calls \code{ExecuteNetworkFromRound}.
-Both binaries are Emscripten~7.0.5 at \code{-O2}, run under Node, with drawing off and outdegree awareness off.
-Each figure is the mean of three repetitions after one warmup.
+The other two call \code{ExecuteNetworkFromRound}, which is also what the pseudo multi-thread build's toolbar runs for an edit in the middle; its chunked job is used only when a full rebuild is requested.
+All three binaries were built on 15~December with Emscripten~5.0.5 at \code{-O2} and run under Node~24 on a Windows host with an Intel Core Ultra~5~225 and ten logical cores, with drawing off and outdegree awareness off.
+Each run reports the mean of three repetitions after one warmup, and each figure is the median of five such runs.
 The examples are short, tens of rounds, so the times are not on the scale of Table~\ref{tab:trim}.
 The ratio is the comparison the poster could not make.
+The two newer builds now run the same code for an edit, and on these short examples their times differ by no more than the noise.
+Before the two changes of 15~December the same insert on NORRIS~03 took \(0.58\,\mathrm{ms}\) in the pseudo multi-thread build and \(0.40\,\mathrm{ms}\) on this branch.
 
 \begin{table}[H]
 \centering
 \small
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}rrrr@{}}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}rrrrr@{}}
 \toprule
-Example & Agents & Rounds & Prev & This branch \\
+Example & Agents & Rounds & Prev & Pseudo MT & This branch \\
 \midrule
-Regular static & 10 & 10 & \(0.67\,\mathrm{ms}\) & \(0.03\,\mathrm{ms}\) \\
-NORRIS~03, static & 36 & 36 & \(94.73\,\mathrm{ms}\) & \(0.56\,\mathrm{ms}\) \\
-Terminating worst case & 10 & 27 & \(10.19\,\mathrm{ms}\) & \(0.23\,\mathrm{ms}\) \\
-Stabilizing counter-example & 21 & 12 & \(5.13\,\mathrm{ms}\) & \(0.20\,\mathrm{ms}\) \\
+Regular static & 10 & 10 & \(0.48\,\mathrm{ms}\) & \(0.02\,\mathrm{ms}\) & \(0.02\,\mathrm{ms}\) \\
+NORRIS~03, static & 36 & 36 & \(55.94\,\mathrm{ms}\) & \(0.35\,\mathrm{ms}\) & \(0.38\,\mathrm{ms}\) \\
+Terminating worst case & 10 & 27 & \(6.17\,\mathrm{ms}\) & \(0.14\,\mathrm{ms}\) & \(0.14\,\mathrm{ms}\) \\
+Stabilizing counter-example & 21 & 12 & \(3.12\,\mathrm{ms}\) & \(0.13\,\mathrm{ms}\) & \(0.14\,\mathrm{ms}\) \\
 \bottomrule
 \end{tabular}
-\caption{One middle insert on four saved networks, 15~December 2026.
+\caption{One middle insert on four saved networks, 15~December 2026, in the three published builds.
 Regular static and NORRIS~03 repeat one link set every round, \(30\) and \(76\) links.
 The terminating worst case has \(9\) distinct rounds.
 The stabilizing counter-example uses a different link set in each of its \(12\) rounds.
 Prev is the original view-merge from round zero.
-This branch keeps the prefix and replays the suffix.
+Pseudo MT is the pseudo multi-thread build.
+It and this branch keep the prefix, replay the suffix, and lay the tables out once.
+Each figure is the median of five runs of three repetitions.
 No rendered frame is included.}
 \label{tab:prev}
+\end{table}
+
+The saved examples are tens of rounds long.
+Table~\ref{tab:ring} runs the three published builds on the ring of Table~\ref{tab:trim}, on the same host and with the same binaries as Table~\ref{tab:prev}.
+The protocol is that of Table~\ref{tab:trim}: three repetitions of an insert and a delete at round \(1\), and three of a link edit in the last round.
+Prev was given one repetition at \(2000\) and \(4000\) rounds, because each of its edits replays every round, and at \(4000\) rounds one edit took five minutes.
+Prev has no incremental path, so its last-round edit is the same full rebuild as its middle edit.
+The pseudo multi-thread build and this branch produced the same digest at every length, and both now grow linearly, up to \(8000\) rounds.
+Before the two changes of 15~December the middle edit at \(1000\), \(2000\), and \(4000\) rounds took \(61.7\), \(258\), and \(1196\,\mathrm{ms}\) in the pseudo multi-thread build, which had neither change, and \(13.9\), \(61.4\), and \(241\,\mathrm{ms}\) on this branch, which had the layout trim only.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+& \multicolumn{3}{c}{Middle edit} & \multicolumn{3}{c}{Last-round edit} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Rounds & Prev & Pseudo MT & This branch & Prev & Pseudo MT & This branch \\
+\midrule
+\(1000\) & \(9.45\,\mathrm{s}\) & \(1.93\,\mathrm{ms}\) & \(1.96\,\mathrm{ms}\) & \(9.00\,\mathrm{s}\) & \(0.14\,\mathrm{ms}\) & \(0.14\,\mathrm{ms}\) \\
+\(2000\) & \(52.6\,\mathrm{s}\) & \(3.81\,\mathrm{ms}\) & \(3.81\,\mathrm{ms}\) & \(54.1\,\mathrm{s}\) & \(0.26\,\mathrm{ms}\) & \(0.27\,\mathrm{ms}\) \\
+\(4000\) & \(298\,\mathrm{s}\) & \(8.71\,\mathrm{ms}\) & \(8.26\,\mathrm{ms}\) & \(301\,\mathrm{s}\) & \(0.64\,\mathrm{ms}\) & \(0.64\,\mathrm{ms}\) \\
+\(8000\) & --- & \(21.5\,\mathrm{ms}\) & \(21.0\,\mathrm{ms}\) & --- & \(1.81\,\mathrm{ms}\) & \(2.30\,\mathrm{ms}\) \\
+\bottomrule
+\end{tabular}
+\caption{The three published builds on the six-agent ring of Table~\ref{tab:trim}, 15~December 2026, measured on the host of Table~\ref{tab:prev}.
+The host and compiler differ from Table~\ref{tab:trim}, so compare times within this table only.
+Prev at \(2000\) and \(4000\) rounds is one repetition, Prev was not run at \(8000\) rounds, and every other figure is the mean of three.
+No rendered frame is included.}
+\label{tab:ring}
 \end{table}
 
 \section{Status and what remains}
@@ -603,7 +683,7 @@ Table~\ref{tab:status} lines the poster's schedule up with the repository on 15~
 \toprule
 Poster task & Planned & State on 15~December \\
 \midrule
-Faster middle edits & October & The tree suffix replay is the 12~October construction. The per-level layout trim was removed on 15~December. Against Prev, one middle insert on the saved examples is Table~\ref{tab:prev}. \\
+Faster middle edits & October & The tree suffix replay is the 12~October construction. The per-level layout trim and the ancestor walk were removed on 15~December, and a middle edit is now linear in the execution length. The three published builds are compared in Tables~\ref{tab:prev} and~\ref{tab:ring}. \\
 Long runs under the \(256\,\mathrm{MB}\) limit & November & The stack overflow is fixed. Full-view snapshots are gone. An arena allocator for tree nodes is still open. \\
 Student mode & December & Lessons predate the poster. December added the minimap and finished locale coverage of the counter and tooltips. \\
 Thesis text and demo & Dec.--Jan. & This draft. Three builds are published, including the original simulator. \\
@@ -637,11 +717,14 @@ Middle edits were left on the full rebuild.
 The construction of 12~October builds the displayed tree directly from the definition of a class, keeps the prefix of a middle edit, and preserves the leader-first sibling order the terminating algorithm reads.
 The December interface work makes a tree of that height navigable, and publishes the original simulator beside the new one.
 
-Until 15~December the auxiliary tables were still trimmed one level at a time, which kept a middle edit near round \(0\) quadratic in the execution length.
-A middle edit now lays those tables out once, at the end of the suffix.
-On a six-agent ring of \(4000\) rounds the headless time fell from \(3.08\,\mathrm{s}\) to \(0.33\,\mathrm{s}\), and the tree did not change.
-The time that remains still grows faster than linearly with the length of the suffix.
-Against the original simulator, one middle insert on four saved examples is Table~\ref{tab:prev}: the 36-agent static network falls from \(94.7\,\mathrm{ms}\) to \(0.56\,\mathrm{ms}\).
+Until 15~December two costs kept a middle edit near round \(0\) quadratic in the execution length.
+The auxiliary tables were trimmed one level at a time, and every node creation walked to the root for a field that only the removed checkpoint path needed.
+A middle edit now lays the tables out once, at the end of the suffix, and creates each node in constant time apart from its red edges.
+On a six-agent ring of \(4000\) rounds the first change cut the headless time from \(3.08\,\mathrm{s}\) to \(0.33\,\mathrm{s}\).
+After both changes the time is linear in the execution length, and the tree did not change.
+Tables~\ref{tab:prev} and~\ref{tab:ring} compare the three published builds, which since 15~December share that edit path apart from Prev.
+On the 36-agent static network one middle insert takes \(55.9\,\mathrm{ms}\) in the original simulator and under \(0.4\,\mathrm{ms}\) in the other two.
+On the \(4000\)-round ring the same edit takes \(298\,\mathrm{s}\) in the original simulator and under \(9\,\mathrm{ms}\) in the other two.
 What the thesis does not yet contain is a browser timing of the May append protocol, on this branch and on the frozen original page.
 
 \begin{thebibliography}{9}
