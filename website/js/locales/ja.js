@@ -13,9 +13,9 @@ const LOCALE_JA = {
         },
         {
             title:      '終了型カウントアルゴリズム',
-            desc:       'より強い保証です。guesser・heavy node・検証済みの isle/cut といった正しさの証明書が揃うまで停止しません。誤った答えを確定することはありません。その代わり上界は遅く、ラウンド 3n \u2212 3 までに終了します。',
+            desc:       'より強い保証です。guesser・heavy node・検証済みの isle/cut といった正しさの証明書が揃うまで停止しません。誤った答えを確定することはありません。その代わり上界は遅く、ラウンド 3n \u2212 2 までに終了します。',
             boundLabel: '終了するラウンド',
-            bound:      n => n > 0 ? `3n \u2212 3 = ${3 * n - 3}` : '\u2014',
+            bound:      n => n > 0 ? `3n \u2212 2 = ${3 * n - 2}` : '\u2014',
         },
     ],
 
@@ -32,24 +32,24 @@ const LOCALE_JA = {
 
     guidedStab: [
         { title: '安定化と終了型の違い',                          body: '学習では、2つのカウントアルゴリズムの性質の違いに焦点を当てます。まず安定化：途中では仮の（ときには誤った）推定を出し、やがて正しい n に落ち着きます。ただし「完了した」とは言いません。UIの説明はツアーを見てください。',                                                          action: null,                                               highlight: null            },
-        { title: 'このデモネットワーク',                          body: 'エージェント6体、動的ラウンド5つです。Lは唯一のリーダー（入力0）、他は最初は区別できません。情報が足りないあいだ、サイズの推定はあくまで推測にすぎません。表示は最後のラウンドから始まります。Vista は現在のラウンドまでしか含まないため、アルゴリズムにはこの位置が必要です。',                                                                                              action: null,                                               highlight: null            },
+        { title: 'このデモネットワーク',                          body: 'エージェント6体、動的ラウンド10です。Lは唯一のリーダー（入力0）、他は最初は区別できません。情報が足りないあいだ、サイズの推定はあくまで推測にすぎません。表示は最後のラウンドから始まります。Vista は現在のラウンドまでしか含まないため、アルゴリズムにはこの位置が必要です。',                                                                                              action: null,                                               highlight: null            },
         { title: '安定化を有効にする',                            body: '「安定化」をクリックしてください。バナーに保証が表示されます：出力はラウンド 2n \u2212 2 までに安定します（ここでは最大10）。安定とは値が変わらなくなることであり、アルゴリズムが停止することではありません。',                                                              action: '「安定化」ボタンをクリック',                         highlight: '.algo-group'   },
         { title: 'エージェントを選ぶ',                            body: '左パネルのエージェントを左クリックしてください。アルゴリズムはそのエージェントの Vista（部分履歴木）の上で動きます。',                                                                                                                                              action: '左パネルで任意のエージェントを左クリック',            highlight: null            },
         { title: '1ステップ進める',                               body: '\u25b6ステップ（またはSpace）を押してください。アルゴリズムは non-branching level を探し、赤辺の比を使ってリーダーから匿名性の推定を広げます。履歴木の色の変化に注目してください。',                                                                                    action: '\u25b6ステップまたはSpaceを押す',                    highlight: '#btn-step'     },
         { title: '仮の推定を見る',                                body: 'Lは緑になります（匿名性1）。対称なグループは黄から始まることが多く、これは証明済みではなく推測です。赤は誤った推定です。安定化は落ち着く前に誤ってよい—それがこのアルゴリズムの本質的なリスクです。右下の色凡例も見てください。',                      action: null,                                               highlight: '#node-legend'  },
         { title: 'ここで止めてはいけない理由',                     body: 'Vista は「もう十分」に見えても、まだ欠けているエージェントやリンクがあることがあります。それらしい n が出た瞬間に停止すると、誤答を確定してしまう恐れがあります。だから安定化は証明書なしに止めず、値が落ち着くまで走り続けます。',                                      action: null,                                               highlight: null            },
         { title: '落ち着くまで進める',                             body: '\u25b6ステップを押し続けてください。履歴木のルートが緑で 6 を示したとき、推定は n = 6 に安定しています。アルゴリズムは停止しませんが、（上界の範囲では）その答えはもう変わりません。何も変わらない場合は、現在のラウンドが最後のラウンドか確認してください（\u2193）。',                                                                              action: 'ルートが緑で 6 になるまで\u25b6ステップを押し続ける', highlight: '#btn-step'     },
-        { title: '安定した — でも「完了」ではない',                body: '安定化は正しいカウントに到達しましたが、「止めてよい」ことの証明はありません。上の「終了型」タブでは、証明書が揃ってから停止する、より強い保証を見られます（その代わり上界は 3n \u2212 3）。',                                                                  action: null,                                               highlight: null            },
+        { title: '安定した — でも「完了」ではない',                body: '安定化は正しいカウントに到達しましたが、「止めてよい」ことの証明はありません。上の「終了型」タブでは、証明書が揃ってから停止する、より強い保証を見られます（その代わり上界は 3n \u2212 2）。',                                                                  action: null,                                               highlight: null            },
     ],
 
     guidedTerm: [
-        { title: '終了型：証明してから停止する',                   body: '終了型は、カウントが正しいと証明できる証拠が揃ったときだけ n を出力して停止します。安定化と違い、誤った答えを確定しません。代償として、より遅い上界（2n \u2212 2 ではなく 3n \u2212 3）が必要です。同じ6エージェントのネットワークです。',                              action: null,                                               highlight: null            },
-        { title: '終了型を有効にする',                            body: '「終了型」をクリックしてください。バナーが 3n \u2212 3 の上界に更新されます（n = 6 なら最大15ラウンド）。',                                                                                                                                                          action: '「終了型」ボタンをクリック',                         highlight: '.algo-group'   },
+        { title: '終了型：証明してから停止する',                   body: '終了型は、カウントが正しいと証明できる証拠が揃ったときだけ n を出力して停止します。安定化と違い、誤った答えを確定しません。代償として、より遅い上界（2n \u2212 2 ではなく 3n \u2212 2）が必要です。同じ6エージェントのネットワークです。',                              action: null,                                               highlight: null            },
+        { title: '終了型を有効にする',                            body: '「終了型」をクリックしてください。バナーが 3n \u2212 2 の上界に更新されます（n = 6 なら最大16ラウンド）。',                                                                                                                                                          action: '「終了型」ボタンをクリック',                         highlight: '.algo-group'   },
         { title: 'エージェントを選ぶ',                            body: '任意のエージェントを左クリックしてください。アルゴリズムは、それらしい数字だけでなく、検証可能な構造を Vista の中に探します。',                                                                                                                                    action: '任意のエージェントを左クリック',                      highlight: null            },
-        { title: '未確定の色に注目',                              body: '\u25b6ステップを押してください。シアンは初期の未確定な推測、オレンジは途中の絞り込みです。ノードが赤になることはありません—誤答を確定しないためです。右下の凡例と色を照合してください。',                                                                              action: '\u25b6ステップまたはSpaceを押す',                    highlight: '#btn-step, #node-legend' },
-        { title: '推測ではなく証明書',                            body: '終了型は証拠を段階的に積み上げます。guesser が推定の種になり、heavy node が整合性を確かめ、検証済みの isle や cut が証明書になります。そのあと初めてルートが緑になり、停止できます。',                                                                              action: null,                                               highlight: '#label-history' },
-        { title: '停止するまで進める',                             body: '\u25b6ステップを押し続けてください。ルートが緑で 6 になったとき、アルゴリズムは終了しています。答えは証明済みで、これ以上変わりません。',                                                                                                                            action: 'ルートが n = 6 で緑になるまで\u25b6ステップを押す',   highlight: '#btn-step'     },
-        { title: '2つの保証を比べる',                             body: '安定化：途中は誤り得る／2n \u2212 2 までに落ち着く／停止信号なし。終了型：誤答を確定しない／証明書付きで停止／上界は 3n \u2212 3。同じカウント問題でも、約束が違います。タブを切り替えて見比べてください。',                                                          action: null,                                               highlight: null            },
+        { title: '未確定の色に注目',                              body: '\u25b6ステップを押してください。オレンジは推定値はあるがまだ確定していないノード、緑はカウントが確定したノードです。上の2レベルはシアンで、リーダーのノードは最初から 1、ルートは停止したときにだけ最終カウントを示します。ノードが赤になることはありません—誤答を確定しないためです。右下の凡例と色を照合してください。',                                                                              action: '\u25b6ステップまたはSpaceを押す',                    highlight: '#btn-step, #node-legend' },
+        { title: '推測ではなく証明書',                            body: '終了型は証拠を段階的に積み上げます。guesser が推定の種になり、heavy node が整合性を確かめ、検証済みの isle や cut が証明書になります。そのあと初めてルートにカウントが表示され、停止します。',                                                                              action: null,                                               highlight: '#label-history' },
+        { title: '停止するまで進める',                             body: '\u25b6ステップを押し続けてください。30ステップほどかかります（Spaceを押し続けると連続で進みます）。ルートに 6（シアン）が表示されたとき、アルゴリズムは終了しています。答えは証明済みで、これ以上変わりません。',                                                                                                                            action: 'ルートが n = 6 で緑になるまで\u25b6ステップを押す',   highlight: '#btn-step'     },
+        { title: '2つの保証を比べる',                             body: '安定化：途中は誤り得る／2n \u2212 2 までに落ち着く／停止信号なし。終了型：誤答を確定しない／証明書付きで停止／上界は 3n \u2212 2。同じカウント問題でも、約束が違います。タブを切り替えて見比べてください。',                                                          action: null,                                               highlight: null            },
     ],
 
     commentary: {
@@ -184,7 +184,7 @@ const LOCALE_JA = {
         legYellow:     '未推定',
         legGreen:      '正しく推定/カウント済み',
         legStabRed:    '誤った推定',
-        legTermCyan:   '初期レベルの推測',
+        legTermCyan:   '上位2レベル（リーダー・最終カウント）',
         legTermOrange: '中間推測',
         legTagStab:    '（安定化）',
         legTagTerm:    '（終了型）',
@@ -269,7 +269,7 @@ const LOCALE_JA = {
 <tr><td><span class="swatch node-yellow"></span>黄色ノード</td><td>未推定</td></tr>
 <tr><td><span class="swatch node-green"></span>緑色ノード</td><td>正しく推定/カウント済み</td></tr>
 <tr><td><span class="swatch node-red"></span>赤色ノード</td><td>誤った推定（安定化）</td></tr>
-<tr><td><span class="swatch node-cyan"></span>シアンノード</td><td>初期レベルの推測（終了型）</td></tr>
+<tr><td><span class="swatch node-cyan"></span>シアンノード</td><td>上位2レベル：リーダーと、停止時の最終カウント（終了型）</td></tr>
 <tr><td><span class="swatch node-orange"></span>オレンジノード</td><td>中間推測（終了型）</td></tr>
 </table>
 <h3>表示オプション</h3>
@@ -295,7 +295,7 @@ const LOCALE_JA = {
 <div class="gl-entry"><div class="gl-term">区別可能クラス（Distinguishable Class）</div><div class="gl-def">ある時点で区別不可能なエージェントのグループ。History Tree の各ノードが1クラスを表し、ノードの<strong>匿名性</strong>はクラスのサイズ（そのクラスに属するエージェント数）です。匿名性1は一意に識別可能であることを意味します。</div></div>
 <div class="gl-entry"><div class="gl-term">カウント問題（Counting Problem）</div><div class="gl-def">エージェントの総数<em>n</em>を決定するタスク。エージェントは匿名であるため、単純に自分たちを数えることはできません—複数ラウンドにわたる受信メッセージのパターンから<em>n</em>を推論する必要があります。</div></div>
 <div class="gl-entry"><div class="gl-term">安定化アルゴリズム（Stabilizing Algorithm）</div><div class="gl-def">やがて正しい答えを出し、<em>それ以降は変えません</em>。ただし安定する前は誤った値を出してよいアルゴリズムです。停止信号はありません。ラウンド 2n \u2212 2 までに安定することが保証されます。<strong>安定化</strong>で選択します。</div></div>
-<div class="gl-entry"><div class="gl-term">終了型アルゴリズム（Terminating Algorithm）</div><div class="gl-def">正しい答えを出してから<em>停止</em>し、正しさの証明書付きで完了を示します。安定化より強い保証で、止まった時点の答えは証明済みです。上界は 3n \u2212 3。<strong>終了型</strong>で選択します。</div></div>
+<div class="gl-entry"><div class="gl-term">終了型アルゴリズム（Terminating Algorithm）</div><div class="gl-def">正しい答えを出してから<em>停止</em>し、正しさの証明書付きで完了を示します。安定化より強い保証で、止まった時点の答えは証明済みです。上界は 3n \u2212 2。<strong>終了型</strong>で選択します。</div></div>
 <div class="gl-entry"><div class="gl-term">出次数認識（Outdegree Awareness）</div><div class="gl-def">オプション機能（<strong>O</strong>で切替）で、各エージェントが前のラウンドで<em>送信した</em>メッセージ数も把握します。この追加情報により、アルゴリズムがより速くまたはより正確な推定ができる場合があります。</div></div>
 <div class="gl-entry"><div class="gl-term">Non-Branching Level（分岐なしレベル）</div><div class="gl-def">History Tree の各ノードがちょうど1つの子だけを持つレベル（分岐がない）。2つの non-branching ノードの子同士が赤エッジで互いを結ぶとき、多重度の比は匿名性の比と一致します。安定化アルゴリズムは Vista 内の最初の non-branching level から、リーダーを起点に匿名性推定を伝播します。</div></div>
 <div class="gl-entry"><div class="gl-term">Isle / Cut（終了型）</div><div class="gl-def">Vista 内で検証された構造で、正しさの証明書として使います。終了型は guesser と heavy node で推測を積み、isle や cut がカウントを確認してから初めて確定します。</div></div>

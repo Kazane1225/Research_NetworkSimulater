@@ -862,9 +862,11 @@ EMSCRIPTEN_KEEPALIVE int GetNumUniqueAgents(void){
     return count;
 }
 
-// Tutorial network: 6 agents (1 leader + 5 anonymous), 5 dynamic rounds
+// Tutorial network: 6 agents (1 leader + 5 anonymous), 10 dynamic rounds
 // Arranged as a hexagonal ring; rounds 1-4 break symmetry so the
-// stabilizing algorithm converges to n = 6.
+// stabilizing algorithm converges to n = 6. Rounds 5-9 repeat rounds 1-4:
+// the terminating algorithm needs 10 rounds on this network before it can
+// halt (the Learn tutorial's terminating scenario relies on that).
 EMSCRIPTEN_KEEPALIVE void TutorialLoadNetwork(void){
     drawingEdge=draggingEntity=false;
     selectedEntity=selectedNodeI=selectedNodeJ=-1;
@@ -925,6 +927,14 @@ EMSCRIPTEN_KEEPALIVE void TutorialLoadNetwork(void){
     AddDoubleInteraction(4,1,4,1);
     AddDoubleInteraction(4,3,5,1);
     AddDoubleInteraction(4,4,5,1);
+    /* Rounds 5-9: repeat the pattern of rounds 1-4 */
+    for(int r=5;r<10;r++){
+        int src=1+(r-1)%4;
+        InsertRound(r,false);
+        Vector *from=network->rounds->items[src];
+        Vector *to=network->rounds->items[r];
+        for(int k=0;k<from->tot;k++)AddVector(to,CopyInteraction(from->items[k]));
+    }
     currentRound=0;
     ExecuteNetwork();
     win1->invalid=true;

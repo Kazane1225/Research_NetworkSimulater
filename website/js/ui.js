@@ -890,6 +890,7 @@ function captureModuleState() {
         unique:    Module._GetNumUniqueAgents(),
         classes:   Module._GetNumAnonymityClasses(),
         rootGuess: wasmHas('GetRootGuess') ? Module._GetRootGuess() : -1,
+        guessed:   wasmHas('GetNumGuessedNodes') ? Module._GetNumGuessedNodes() : -1,
     };
 }
 
@@ -903,6 +904,10 @@ function buildCommentaryText(before, after) {
     }
     if (after.classes !== before.classes && before.classes > 0) {
         parts.push(C.classesChanged(before.classes, after.classes));
+    }
+    const dg = after.guessed - before.guessed;
+    if (dg > 0 && before.guessed >= 0) {
+        parts.push(C.nodesGuessed(dg, after.guessed));
     }
     if (after.rootGuess !== before.rootGuess && after.rootGuess > 0) {
         const was = before.rootGuess > 0 ? before.rootGuess : '?';
