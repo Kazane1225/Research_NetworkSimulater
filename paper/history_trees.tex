@@ -44,7 +44,7 @@ Supervisor: Giovanni Viglietta}
 \vspace{-1.6em}
 \begin{center}
 \small
-This report expands the midterm poster of mid-October 2026.\\
+Bachelor's thesis draft, extending the midterm poster of mid-October 2026.\\
 It covers the simulator as of 14~December 2026, including the revisions of 12~October and 6--11~December.
 \end{center}
 \vspace{-0.4em}
@@ -95,7 +95,7 @@ Second, the window assumed that the user already knew the vocabulary.
 A newcomer could not tell a vista from a distinguishable class, or a stabilizing guess from a terminating halt.
 
 The work through the midterm poster attacked both problems, and it finished the first only for edits at the end of the timeline.
-This report states the model, the midterm algorithm, the construction that replaced it on 12~October, the interface work through 11~December, and the measurements that support the midterm claims.
+This thesis states the model, the midterm algorithm, the construction that replaced it on 12~October, the interface work through 11~December, and the measurements that support the midterm claims.
 The contributions are the following.
 
 \begin{enumerate}
@@ -140,6 +140,8 @@ On a level where every visible node is non-branching, two classes \(u\) and \(v\
 m(v,u')\,\mathbf{a}(u) = m(u,v')\,\mathbf{a}(v),
 \end{equation}
 where \(u'\) and \(v'\) are the unique children and \(m\) is the multiplicity of the red edge.
+The identity counts the same messages from both ends, so it assumes the links between the two classes are bidirectional~\cite{viglietta2024}.
+The simulator also lets a user draw one-way links, and the stabilizing algorithm then needs a red edge in each direction before it uses the pair.
 The leader's anonymity is \(1\).
 The ratio then assigns an anonymity to every class the leader can reach by mutual red edges.
 The implementation searches for the first such level inside the selected vista, writes those guesses, and leaves them in place once every visible node on the level has one.
@@ -148,7 +150,7 @@ Wrong guesses may appear earlier and are overwritten.
 The source documents stabilization by round \(2n-2\), matching the published bound.
 
 The terminating algorithm is stronger.
-It commits a guess only when a local certificate says the guess is exact, and it then halts.
+It also makes tentative guesses, but it outputs a count only when a certificate in the vista proves the count, and it then halts.
 In the implementation a \emph{guesser} is a counted node that may justify a neighbour's anonymity.
 A guessed node locks its siblings.
 A node becomes \emph{heavy} when the number of guessed nodes in its subtree meets its guess, and a complete \emph{isle} is then counted in one step.
@@ -274,14 +276,17 @@ Red edges cannot enter that hash.
 They point from a level to the level above it, and a bottom-up hash of level \(r\) runs before level \(r+1\) exists.
 The hash is a filter, not a proof: the merge still checked structural equality on a hash match, because two views can share a black-edge shape and differ in what they heard.
 
-A checkpoint experiment in May tried to give middle edits the same treatment.
-A checkpoint stored either a full copy of every view or, after copies exhausted memory, only a prefix round and a pointer into each live view, which was then trimmed back to that prefix.
+From 20~May to 8~July a checkpoint path gave middle edits the same treatment.
+A checkpoint first stored a full copy of every view.
+After those copies exhausted memory, it stored only a prefix round and a pointer into each live view, which was then trimmed back to that prefix.
 Shallow middle inserts, from round \(1\) up to \(250\) rounds, took \(2.53\,\mathrm{s}\) against \(16.9\,\mathrm{s}\) on the original code.
-Deeper runs still died, first on memory and then on the recursive width walk.
-By the poster, middle edits had been put back on the full rebuild.
-The October construction below is the replacement for that experiment, not a revival of the checkpoints.
-The Merkle map and the per-agent snapshots are no longer on the edit path.
-The functions remain in the tree module and are not called by network execution.
+Deeper runs died, first on memory and then on the recursive width walk, until the walk was made iterative.
+On 9~July the checkpoint path was removed and middle edits went back to the full rebuild.
+The repository does not record why, so this thesis does not claim a reason.
+That is the code the poster describes.
+The October construction below replaces that path; it does not restore the checkpoints.
+The per-agent snapshots were deleted in October.
+The Merkle hash and the merge remain in the tree module, but network execution no longer calls them.
 
 \section{Building the history tree directly}
 \label{sec:direct}
@@ -348,15 +353,23 @@ The interactive path currently runs the whole suffix before it returns.
 
 One round with \(m\) interactions costs a counting pass over the interactions, a sort of each receiver's incoming list, and, for each agent, a scan of the children of its current node.
 A node has at most \(n\) children and an observation list has length at most \(n\), so the scan is \(\bigO{n^3}\) in the worst case and the sort is \(\bigO{m\log m}\).
-A suffix of \(S\) rounds is therefore proportional to
+Resimulating a suffix of \(S\) rounds in the history tree therefore costs
 \[
 \sum_{r} \bigl(m_r\log m_r + n^3\bigr),
 \]
-with a further \(\bigO{S\,n}\) pass for widths, coordinates, and anonymities when the suffix is applied one level at a time, or a single auxiliary rebuild when the suffix is applied in one replay.
-For the tutorial, \(n=6\), and the sum is linear in the number of replayed rounds.
-That is the sense in which an edit anywhere is linear in the length of the execution: the per-round work no longer walks a tree whose size grows with the round index.
+which does not depend on how many rounds precede the suffix.
+That is the part of the October change that is linear: the per-round work no longer walks per-agent views whose size grows with the round index.
+
+The auxiliary tables do not yet follow the same bound.
+Let \(N\) be the number of nodes in the tree, at most \(n\) per level.
+Adding or removing one level recomputes widths, coordinates, and anonymities over the whole tree, so a last-round edit costs \(\bigO{N}\) on top of one round of Algorithm~\ref{alg:round}.
+A middle edit at round \(t\) removes the \(S=R-t\) discarded levels one at a time, and each removal repeats that \(\bigO{N}\) pass, before the replay rebuilds the tables once more.
+The trimming step is therefore \(\bigO{S\cdot N}\), quadratic in the execution length for an edit near round \(0\).
+Removing the stale levels first and recomputing the layout once would bring a middle edit down to \(\bigO{N}\) plus the suffix sum above.
+That change is not in the current source.
+
 The old append was described, for the merge-based code, as falling from \(\bigO{R\,n^2}\) to \(\bigO{n^2}\) for the last-round simulation, and from \(\bigO{R\,n^3}\) to \(\bigO{n^2}\) for the history extension.
-Those bounds describe the midterm path.
+Those bounds describe the midterm path, and they leave out the same \(\bigO{N}\) layout pass.
 The October path removes the views those bounds were counting.
 
 The construction is a simulator algorithm, not a distributed one.
@@ -416,7 +429,7 @@ Absolute times will move with the machine, the browser, and the tab.
 The comparison under one setup is the result.
 
 The procedure for the end of the timeline deletes rounds until one remains, then appends until the execution has \(250\) rounds.
-Table~\ref{tab:append} summarises \(245\) appends.
+Table~\ref{tab:append} summarises those \(249\) appends.
 Figure~\ref{fig:segments} plots the same run in blocks of twenty-five.
 The two builds match on the first block, about \(100\,\mathrm{ms}\).
 They separate immediately afterwards.
@@ -486,12 +499,12 @@ A separate probe asked when a single append exceeds one second, counting the sam
 On the incremental path that point had not arrived at \(5000\) rounds, where one append took about \(224\,\mathrm{ms}\).
 The original code is already at \(196\,\mathrm{ms}\) for a single append near round \(250\), and its block times are still climbing.
 
-Middle edits were timed in the same week, under the checkpoint experiment of Section~\ref{sec:midterm}, not under the code the poster shipped.
+Middle edits were timed between 20~May and early June, under the checkpoint path of Section~\ref{sec:midterm}, not under the code the poster shipped.
 Inserting from near round \(1\) up to \(250\) rounds took \(2.532\,\mathrm{s}\) against \(16.926\,\mathrm{s}\), with a \(95\)th percentile of \(21.6\,\mathrm{ms}\) against \(182\,\mathrm{ms}\).
-That experiment was later withdrawn because the copies and the stack overflow did not survive a long execution.
-The poster's statement that middle edits were not faster is the statement about the code at the poster: those edits called a full rebuild.
 After the iterative width fix, one middle insert at round \(100\) of a \(1300\)-round execution completed instead of crashing, and took about \(12.5\,\mathrm{s}\), because it re-executed a suffix of \(1199\) rounds of per-agent views.
 A short-suffix insert, whose remaining cost was the full history merge and the auxiliary rebuild, crossed one second near round \(3252\).
+The checkpoint path was removed on 9~July.
+The poster's statement that middle edits were not faster describes the code at the poster, where those edits called a full rebuild.
 
 No wall-clock rerun of Tables~\ref{tab:append} and the segment plot was taken after 12~October.
 The October construction does less work per round than the path those tables measure: it does not copy views, and a middle edit replays a suffix of Algorithm~\ref{alg:round} rather than a suffix of view merges.
@@ -510,10 +523,10 @@ Table~\ref{tab:status} lines the poster's schedule up with the repository on 14~
 \toprule
 Poster task & Planned & State on 14~December \\
 \midrule
-Faster middle edits & October & Done on 12~October. Suffix replay of the direct construction. \\
+Faster middle edits & October & Done on 12~October for the tree. Trimming the layout tables is still per level (Section~\ref{sec:direct}). \\
 Long runs under the \(256\,\mathrm{MB}\) limit & November & The stack overflow is fixed. Full-view snapshots are gone. An arena allocator for tree nodes is still open. \\
 Student mode & December & Lessons predate the poster. December added the minimap and finished locale coverage of the counter and tooltips. \\
-Thesis text and demo & Dec.--Jan. & This report. Three builds are published, including the original simulator. \\
+Thesis text and demo & Dec.--Jan. & This draft. Three builds are published, including the original simulator. \\
 Worker thread on the public page & (no month) & Still blocked. Pages does not send the headers a pthread module needs. \\
 \bottomrule
 \end{tabular}
@@ -537,14 +550,15 @@ The pseudo multi-thread branch is deployed so the experiment can be opened, and 
 
 The simulator's job is to keep a history tree aligned with a network the user is editing, and to make the counting algorithms legible on that tree.
 The original alignment was a replay from round zero.
-It was faithful and too slow for the executions the algorithms are about, which run for a linear number of rounds and so for several thousand rounds once \(n\) is no longer tiny.
+It was faithful, and too slow for the executions the algorithms are about, which run for up to \(3n-2\) rounds and which a user extends one edit at a time.
 
 The midterm work made the last round cheap, and measured the difference on the six-agent tutorial: \(16.2\,\mathrm{s}\) against \(1.3\,\mathrm{s}\) to grow an execution to \(250\) rounds, with a single append still under a second at \(5000\) rounds.
 Middle edits were left on the full rebuild.
 The construction of 12~October builds the displayed tree directly from the definition of a class, keeps the prefix of a middle edit, and preserves the leader-first sibling order the terminating algorithm reads.
 The December interface work makes a tree of that height navigable, and publishes the original simulator beside the new one.
 
-What the report does not contain is a new timing of that construction.
+Its layout tables are still trimmed one level at a time, which keeps a middle edit near round \(0\) quadratic in the execution length.
+What the thesis does not yet contain is a new timing of that construction.
 The next measurement is the same append and middle-edit protocol, on this branch and on the frozen original build, extended past the six-agent tutorial to the worst-case families whose length is linear in \(n\).
 
 \begin{thebibliography}{9}
