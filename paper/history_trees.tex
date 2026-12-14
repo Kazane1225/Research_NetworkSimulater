@@ -68,6 +68,7 @@ Through December the same tool became readable at that scale: a rasterized minim
 One cost remained inside a middle edit: each discarded level laid the auxiliary tables out again, and the replay then laid them out once more.
 On 15~December the discard stopped doing that layout.
 A headless run on a six-agent ring cut one middle edit of a \(4000\)-round execution from \(3.08\,\mathrm{s}\) to \(0.33\,\mathrm{s}\), and the tree was unchanged.
+Against the original simulator, one middle insert on the 36-agent static example fell from \(94.7\,\mathrm{ms}\) to \(0.56\,\mathrm{ms}\).
 The May tables are still the browser measurements of the last-round path.
 They are not a timing of the October construction.
 \end{abstract}
@@ -554,7 +555,41 @@ The checks that sit beside it did not fail: level counts, parent and child indic
 No wall-clock rerun of Table~\ref{tab:append} and the segment plot was taken after 12~October.
 The October construction does less work per round than the path that table measures: it does not copy views, and a middle edit replays a suffix of Algorithm~\ref{alg:round} rather than a suffix of view merges.
 That table and Figure~\ref{fig:segments} remain the evidence for the claim that was made at the midterm.
-A fresh comparison against the original page is the measurement still missing, and the frozen original build published in December is the baseline for it.
+
+The poster's own line on middle edits is that they were not faster.
+The checkpoint path that had sped them up was removed on 9~July, so a middle edit at the poster again ran the original simulator: every round is applied to each agent's view, and the views are then merged.
+That is the program published as Prev.
+Table~\ref{tab:prev} times one middle insert on four saved examples, Prev against this branch.
+The insert is the toolbar action: copy the previous round's links into a new round at index \(R/2\), then recompute.
+Prev calls \code{ExecuteNetwork}.
+This branch calls \code{ExecuteNetworkFromRound}.
+Both binaries are Emscripten~7.0.5 at \code{-O2}, run under Node, with drawing off and outdegree awareness off.
+Each figure is the mean of three repetitions after one warmup.
+The examples are short, tens of rounds, so the times are not on the scale of Table~\ref{tab:trim}.
+The ratio is the comparison the poster could not make.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}rrrr@{}}
+\toprule
+Example & Agents & Rounds & Prev & This branch \\
+\midrule
+Regular static & 10 & 10 & \(0.67\,\mathrm{ms}\) & \(0.03\,\mathrm{ms}\) \\
+NORRIS~03, static & 36 & 36 & \(94.73\,\mathrm{ms}\) & \(0.56\,\mathrm{ms}\) \\
+Terminating worst case & 10 & 27 & \(10.19\,\mathrm{ms}\) & \(0.23\,\mathrm{ms}\) \\
+Stabilizing counter-example & 21 & 12 & \(5.13\,\mathrm{ms}\) & \(0.20\,\mathrm{ms}\) \\
+\bottomrule
+\end{tabular}
+\caption{One middle insert on four saved networks, 15~December 2026.
+Regular static and NORRIS~03 repeat one link set every round, \(30\) and \(76\) links.
+The terminating worst case has \(9\) distinct rounds.
+The stabilizing counter-example uses a different link set in each of its \(12\) rounds.
+Prev is the original view-merge from round zero.
+This branch keeps the prefix and replays the suffix.
+No rendered frame is included.}
+\label{tab:prev}
+\end{table}
 
 \section{Status and what remains}
 \label{sec:status}
@@ -568,7 +603,7 @@ Table~\ref{tab:status} lines the poster's schedule up with the repository on 15~
 \toprule
 Poster task & Planned & State on 15~December \\
 \midrule
-Faster middle edits & October & The tree suffix replay is the 12~October construction. The per-level layout trim was removed on 15~December (Section~\ref{sec:direct}, Table~\ref{tab:trim}). \\
+Faster middle edits & October & The tree suffix replay is the 12~October construction. The per-level layout trim was removed on 15~December. Against Prev, one middle insert on the saved examples is Table~\ref{tab:prev}. \\
 Long runs under the \(256\,\mathrm{MB}\) limit & November & The stack overflow is fixed. Full-view snapshots are gone. An arena allocator for tree nodes is still open. \\
 Student mode & December & Lessons predate the poster. December added the minimap and finished locale coverage of the counter and tooltips. \\
 Thesis text and demo & Dec.--Jan. & This draft. Three builds are published, including the original simulator. \\
@@ -606,7 +641,8 @@ Until 15~December the auxiliary tables were still trimmed one level at a time, w
 A middle edit now lays those tables out once, at the end of the suffix.
 On a six-agent ring of \(4000\) rounds the headless time fell from \(3.08\,\mathrm{s}\) to \(0.33\,\mathrm{s}\), and the tree did not change.
 The time that remains still grows faster than linearly with the length of the suffix.
-What the thesis does not yet contain is a browser timing of the October construction against the frozen original build, on the append protocol of Section~\ref{sec:measure} and on the worst-case families whose length is linear in \(n\).
+Against the original simulator, one middle insert on four saved examples is Table~\ref{tab:prev}: the 36-agent static network falls from \(94.7\,\mathrm{ms}\) to \(0.56\,\mathrm{ms}\).
+What the thesis does not yet contain is a browser timing of the May append protocol, on this branch and on the frozen original page.
 
 \begin{thebibliography}{9}
 
