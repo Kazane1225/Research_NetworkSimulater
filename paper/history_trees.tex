@@ -9,6 +9,7 @@
 \usepackage{array}
 \usepackage{enumitem}
 \usepackage[ruled,linesnumbered,vlined]{algorithm2e}
+\usepackage{float}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,calc}
 \usepackage{pgfplots}
@@ -37,7 +38,7 @@
 \title{\textbf{Efficient Simulation and Visualization\\ of History Trees for Dynamic Networks}}
 \author{Kazane Hamao (s1310193)\\[0.25em]
 Supervisor: Giovanni Viglietta}
-\date{14 December 2026}
+\date{15 December 2026}
 
 \begin{document}
 \maketitle
@@ -45,7 +46,7 @@ Supervisor: Giovanni Viglietta}
 \begin{center}
 \small
 Bachelor's thesis draft, extending the midterm poster of mid-October 2026.\\
-It covers the simulator as of 14~December 2026, including the revisions of 12~October and 6--11~December.
+It covers the simulator as of 15~December 2026, including the revisions of 12~October, 6--11~December, and the layout trim of 15~December.
 \end{center}
 \vspace{-0.4em}
 
@@ -64,8 +65,11 @@ On 12~October that second path was removed.
 The displayed tree is now constructed directly, one level per round, from the multiset of classes each agent hears from.
 A middle edit keeps the unaffected prefix and replays only the suffix.
 Through December the same tool became readable at that scale: a rasterized minimap, English and Japanese labels, and a side-by-side copy of the original simulator for comparison.
-The timing tables below are the midterm measurements of the last-round path.
-They are not a new timing of the October construction.
+One cost remained inside a middle edit: each discarded level laid the auxiliary tables out again, and the replay then laid them out once more.
+On 15~December the discard stopped doing that layout.
+A headless run on a six-agent ring cut one middle edit of a \(4000\)-round execution from \(3.08\,\mathrm{s}\) to \(0.33\,\mathrm{s}\), and the tree was unchanged.
+The May tables are still the browser measurements of the last-round path.
+They are not a timing of the October construction.
 \end{abstract}
 
 \section{Introduction}
@@ -95,7 +99,7 @@ Second, the window assumed that the user already knew the vocabulary.
 A newcomer could not tell a vista from a distinguishable class, or a stabilizing guess from a terminating halt.
 
 The work through the midterm poster attacked both problems, and it finished the first only for edits at the end of the timeline.
-This thesis states the model, the midterm algorithm, the construction that replaced it on 12~October, the interface work through 11~December, and the measurements that support the midterm claims.
+This thesis states the model, the midterm algorithm, the construction that replaced it on 12~October, the layout trim of 15~December, the interface work through 11~December, and both the midterm measurements and a headless timing of that trim.
 The contributions are the following.
 
 \begin{enumerate}
@@ -345,11 +349,11 @@ A prefix is reused only when every agent's leaf can be walked back to the kept l
 \end{table}
 
 Table~\ref{tab:edits} is the dispatch in \code{events.c}.
-Trimming walks each agent's leaf up to the kept level, disposes of the auxiliary rows beneath it, and frees the history-tree nodes of the discarded level.
+Trimming walks each agent's leaf up to the kept level and frees the history-tree nodes of each discarded level.
 Extending allocates the next auxiliary level only, as in the midterm one-level update.
 If the prefix is missing, because the network was just loaded or an agent was added or removed, the tree is built from a new root.
-The replay is also split into a begin step, a per-round step, and a finish step, so a long suffix can be executed one round at a time.
-The interactive path currently runs the whole suffix before it returns.
+The replay is split into a begin step, a per-round step, and a finish step.
+The interactive path runs the whole suffix before it returns, and the finish step builds the auxiliary tables from the finished tree.
 
 One round with \(m\) interactions costs a counting pass over the interactions, a sort of each receiver's incoming list, and, for each agent, a scan of the children of its current node.
 A node has at most \(n\) children and an observation list has length at most \(n\), so the scan is \(\bigO{n^3}\) in the worst case and the sort is \(\bigO{m\log m}\).
@@ -360,13 +364,19 @@ Resimulating a suffix of \(S\) rounds in the history tree therefore costs
 which does not depend on how many rounds precede the suffix.
 That is the part of the October change that is linear: the per-round work no longer walks per-agent views whose size grows with the round index.
 
-The auxiliary tables do not yet follow the same bound.
 Let \(N\) be the number of nodes in the tree, at most \(n\) per level.
-Adding or removing one level recomputes widths, coordinates, and anonymities over the whole tree, so a last-round edit costs \(\bigO{N}\) on top of one round of Algorithm~\ref{alg:round}.
-A middle edit at round \(t\) removes the \(S=R-t\) discarded levels one at a time, and each removal repeats that \(\bigO{N}\) pass, before the replay rebuilds the tables once more.
-The trimming step is therefore \(\bigO{S\cdot N}\), quadratic in the execution length for an edit near round \(0\).
-Removing the stale levels first and recomputing the layout once would bring a middle edit down to \(\bigO{N}\) plus the suffix sum above.
-That change is not in the current source.
+Widths, coordinates, and anonymities are recomputed over the whole tree when a level is added, and again when the tables are rebuilt at the end of a replay, so that part is \(\bigO{N}\).
+Until 15~December, dropping a level did the same recomputation.
+A middle edit at round \(t\) removes \(S = R - t\) levels, so the trim alone was \(\bigO{S \cdot N}\), quadratic in the execution length for an edit near round \(0\), and the finish step then rebuilt the tables anyway.
+\code{DropAuxDataLastLevel} now frees the deepest auxiliary level and clears the child lists on the level above it, and it leaves the layout stale.
+The replay's begin step uses that drop.
+The finish step calls \code{ComputeAuxData} once.
+A last-round link edit drops one level the same way and then calls \code{AppendAuxDataOneLevel}, which is the single layout of that edit.
+Deleting the last round still lays the remainder out on the spot: no later rebuild runs, and the shortened tree is what the page draws.
+A middle edit is therefore one \(\bigO{N}\) layout plus the suffix sum above, rather than one layout per discarded level.
+Section~\ref{sec:measure} times the difference.
+The measured time still grows faster than linearly in the number of rounds.
+After this change that growth is the suffix of Algorithm~\ref{alg:round}, not the layout.
 
 The old append was described, for the merge-based code, as falling from \(\bigO{R\,n^2}\) to \(\bigO{n^2}\) for the last-round simulation, and from \(\bigO{R\,n^3}\) to \(\bigO{n^2}\) for the history extension.
 Those bounds describe the midterm path, and they leave out the same \(\bigO{N}\) layout pass.
@@ -506,24 +516,59 @@ A short-suffix insert, whose remaining cost was the full history merge and the a
 The checkpoint path was removed on 9~July.
 The poster's statement that middle edits were not faster describes the code at the poster, where those edits called a full rebuild.
 
-No wall-clock rerun of Tables~\ref{tab:append} and the segment plot was taken after 12~October.
-The October construction does less work per round than the path those tables measure: it does not copy views, and a middle edit replays a suffix of Algorithm~\ref{alg:round} rather than a suffix of view merges.
-The tables remain the evidence for the claim that was made at the midterm.
+The layout change of 15~December was timed headlessly, apart from the browser protocol of Table~\ref{tab:append}.
+Both binaries were Emscripten~7.0.5 at \code{-O2}, run under Node, with no drawing.
+The clock is \code{emscripten\_get\_now}.
+The network is six agents on a bidirectional ring, plus one extra bidirectional link per round from a fixed seed.
+A middle edit inserts a round at index \(1\), replays from that round, deletes the inserted round, and replays again.
+Table~\ref{tab:trim} reports the mean of those two edits over three repetitions.
+The ``before'' column is the same program compiled from the source immediately before the change.
+A digest of every auxiliary field and of each agent's leaf agreed between the two binaries at \(200\), \(500\), and every length in the table.
+From \(1000\) to \(4000\) rounds the execution length grows by a factor of four and the new middle-edit time grows by about eighteen, so the remaining cost is not the linear layout pass.
+An edit applied to every round costs essentially the same as the middle column, because it also replays from round zero.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Rounds & Middle, before & Middle, after & Last round, before & Last round, after \\
+\midrule
+\(1000\) & \(151.52\,\mathrm{ms}\) & \(18.23\,\mathrm{ms}\) & \(0.72\,\mathrm{ms}\) & \(0.41\,\mathrm{ms}\) \\
+\(2000\) & \(650.01\,\mathrm{ms}\) & \(68.15\,\mathrm{ms}\) & \(2.00\,\mathrm{ms}\) & \(1.08\,\mathrm{ms}\) \\
+\(4000\) & \(3082.20\,\mathrm{ms}\) & \(333.81\,\mathrm{ms}\) & \(3.91\,\mathrm{ms}\) & \(2.25\,\mathrm{ms}\) \\
+\bottomrule
+\end{tabular}
+\caption{Headless edits on a six-agent ring, 15~December 2026.
+A middle edit keeps the first round and replays the rest.
+The last-round columns rewrite one link of the final round and replay that round only.
+Neither column includes a rendered frame, so these times are not comparable with Table~\ref{tab:append}.}
+\label{tab:trim}
+\end{table}
+
+The same harness checked correctness on \(2000\) random networks of at most \(9\) agents and at most \(30\) rounds.
+Across \(79419\) edits, using the same dispatch as the page, the incremental state matched a rebuild from round zero, and it matched the source before the change.
+The digest is taken after every edit.
+The checks that sit beside it did not fail: level counts, parent and child indices, red-edge multiplicities, the sum of the leaf anonymities, and each agent's leaf.
+
+No wall-clock rerun of Table~\ref{tab:append} and the segment plot was taken after 12~October.
+The October construction does less work per round than the path that table measures: it does not copy views, and a middle edit replays a suffix of Algorithm~\ref{alg:round} rather than a suffix of view merges.
+That table and Figure~\ref{fig:segments} remain the evidence for the claim that was made at the midterm.
 A fresh comparison against the original page is the measurement still missing, and the frozen original build published in December is the baseline for it.
 
 \section{Status and what remains}
 \label{sec:status}
 
-Table~\ref{tab:status} lines the poster's schedule up with the repository on 14~December 2026.
+Table~\ref{tab:status} lines the poster's schedule up with the repository on 15~December 2026.
 
-\begin{table}[t]
+\begin{table}[H]
 \centering
 \small
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.16\linewidth}>{\raggedright\arraybackslash}p{0.48\linewidth}@{}}
 \toprule
-Poster task & Planned & State on 14~December \\
+Poster task & Planned & State on 15~December \\
 \midrule
-Faster middle edits & October & Done on 12~October for the tree. Trimming the layout tables is still per level (Section~\ref{sec:direct}). \\
+Faster middle edits & October & The tree suffix replay is the 12~October construction. The per-level layout trim was removed on 15~December (Section~\ref{sec:direct}, Table~\ref{tab:trim}). \\
 Long runs under the \(256\,\mathrm{MB}\) limit & November & The stack overflow is fixed. Full-view snapshots are gone. An arena allocator for tree nodes is still open. \\
 Student mode & December & Lessons predate the poster. December added the minimap and finished locale coverage of the counter and tooltips. \\
 Thesis text and demo & Dec.--Jan. & This draft. Three builds are published, including the original simulator. \\
@@ -557,35 +602,45 @@ Middle edits were left on the full rebuild.
 The construction of 12~October builds the displayed tree directly from the definition of a class, keeps the prefix of a middle edit, and preserves the leader-first sibling order the terminating algorithm reads.
 The December interface work makes a tree of that height navigable, and publishes the original simulator beside the new one.
 
-Its layout tables are still trimmed one level at a time, which keeps a middle edit near round \(0\) quadratic in the execution length.
-What the thesis does not yet contain is a new timing of that construction.
-The next measurement is the same append and middle-edit protocol, on this branch and on the frozen original build, extended past the six-agent tutorial to the worst-case families whose length is linear in \(n\).
+Until 15~December the auxiliary tables were still trimmed one level at a time, which kept a middle edit near round \(0\) quadratic in the execution length.
+A middle edit now lays those tables out once, at the end of the suffix.
+On a six-agent ring of \(4000\) rounds the headless time fell from \(3.08\,\mathrm{s}\) to \(0.33\,\mathrm{s}\), and the tree did not change.
+The time that remains still grows faster than linearly with the length of the suffix.
+What the thesis does not yet contain is a browser timing of the October construction against the frozen original build, on the append protocol of Section~\ref{sec:measure} and on the worst-case families whose length is linear in \(n\).
 
 \begin{thebibliography}{9}
 
 \bibitem{diluna2022}
 Giuseppe~A. Di~Luna and Giovanni Viglietta.
 \newblock Computing in anonymous dynamic networks is linear.
-\newblock In \emph{63rd Annual IEEE Symposium on Foundations of Computer Science (FOCS 2022)}, pages 1122--1133, Denver, CO, USA, 2022.
+\newblock In \emph{Proceedings of the 63rd Annual IEEE Symposium on Foundations of Computer Science (FOCS 2022)}, pages 1122--1133, Denver, CO, USA, 31~October--3~November 2022.
+\newblock IEEE, 2022.
 \newblock \href{https://doi.org/10.1109/FOCS54457.2022.00108}{doi:10.1109/FOCS54457.2022.00108}.
-\newblock Also \href{https://arxiv.org/abs/2204.02128}{arXiv:2204.02128}.
+\newblock Full version: \href{https://arxiv.org/abs/2204.02128}{arXiv:2204.02128}.
 
 \bibitem{viglietta2024}
 Giovanni Viglietta.
 \newblock History trees and their applications.
-\newblock In Yuval Emek, editor, \emph{Structural Information and Communication Complexity (SIROCCO 2024)}, volume 14662 of \emph{Lecture Notes in Computer Science}, pages 3--23. Springer, 2024.
-\newblock Also \href{https://arxiv.org/abs/2404.02673}{arXiv:2404.02673}.
+\newblock Invited paper.
+\newblock In Yuval Emek, editor, \emph{Structural Information and Communication Complexity}, 31st International Colloquium, SIROCCO 2024, Vietri sul Mare, Italy, 27--29~May 2024, Proceedings, volume 14662 of \emph{Lecture Notes in Computer Science}, pages 3--23.
+\newblock Springer, Cham, 2024.
+\newblock \href{https://doi.org/10.1007/978-3-031-60603-8_1}{doi:10.1007/978-3-031-60603-8\_1}.
+\newblock Full version: \href{https://arxiv.org/abs/2404.02673}{arXiv:2404.02673}.
 
 \bibitem{santoro2007}
 Nicola Santoro.
 \newblock \emph{Design and Analysis of Distributed Algorithms}.
-\newblock Wiley-Interscience, 2007.
+\newblock Wiley Series on Parallel and Distributed Computing.
+\newblock Wiley-Interscience, Hoboken, NJ, 2007.
+\newblock ISBN 978-0-471-71997-7.
 
 \bibitem{simulator}
 Kazane Hamao.
 \newblock Anonymous dynamic network simulator.
 \newblock \url{https://kazane1225.github.io/Research_NetworkSimulater}.
-\newblock Source: \url{https://github.com/Kazane1225/Research_NetworkSimulater}.
+\newblock The build described in this draft is \url{https://kazane1225.github.io/Research_NetworkSimulater/no-thread/}.
+\newblock Source code: \url{https://github.com/Kazane1225/Research_NetworkSimulater}.
+\newblock Accessed 15~December 2026.
 
 \end{thebibliography}
 
