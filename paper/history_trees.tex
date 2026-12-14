@@ -112,6 +112,7 @@ On the tutorial network this is about \(12.5\times\) faster than a full rebuild 
 \item A direct construction of the displayed history tree.
 Inserting, deleting, or rewriting a round anywhere keeps the prefix and resimulates the suffix.
 The tree no longer depends on per-agent copies, and the leader's node stays the first node of every level, which the terminating algorithm assumes.
+Since 15~December such an edit costs time linear in the execution length.
 \item An interface that carries the definitions: a glossary, a tour, guided lessons, English and Japanese text, and a minimap whose drawing cost follows the minimap's pixels rather than the number of tree edges.
 \end{enumerate}
 
@@ -561,6 +562,7 @@ A middle edit inserts a round at index \(1\), replays from that round, deletes t
 Table~\ref{tab:trim} reports the mean of those two edits over three repetitions.
 The ``before'' column is the same program compiled from the source immediately before the change.
 A digest of every auxiliary field and of each agent's leaf agreed between the two binaries at \(200\), \(500\), and every length in the table.
+An edit applied to every round costs essentially the same as the middle column, because it also replays from round zero.
 From \(1000\) to \(4000\) rounds the execution length grows by a factor of four and the new middle-edit time grows by about eighteen, so the remaining cost is not the linear layout pass.
 It was the \(nSR\) term of Section~\ref{sec:direct}, the ancestor walk on node creation.
 To test that, this branch was built on the host of Table~\ref{tab:prev} with only that walk deleted, and the two builds were timed in one separate, paired run of the same harness.
@@ -568,8 +570,7 @@ The digests agreed with the unmodified build at \(1000\), \(2000\), \(4000\), an
 At those four lengths the middle edit took \(13.7\), \(60.7\), \(246\), and \(1802\,\mathrm{ms}\) with the walk, and \(2.2\), \(3.8\), \(8.1\), and \(21.7\,\mathrm{ms}\) without it.
 With the walk the time roughly quadruples when the length doubles, and without it the time roughly doubles.
 The walk was then removed from both published builds.
-On the same \(2000\) random networks the \(79419\) per-edit digests were identical before and after the removal, and identical to a rebuild from round zero.
-An edit applied to every round costs essentially the same as the middle column, because it also replays from round zero.
+On the \(2000\) random networks described below, the \(79419\) per-edit digests were identical before and after the removal, and identical to a rebuild from round zero.
 
 \begin{table}[H]
 \centering
@@ -725,7 +726,19 @@ After both changes the time is linear in the execution length, and the tree did 
 Tables~\ref{tab:prev} and~\ref{tab:ring} compare the three published builds, which since 15~December share that edit path apart from Prev.
 On the 36-agent static network one middle insert takes \(55.9\,\mathrm{ms}\) in the original simulator and under \(0.4\,\mathrm{ms}\) in the other two.
 On the \(4000\)-round ring the same edit takes \(298\,\mathrm{s}\) in the original simulator and under \(9\,\mathrm{ms}\) in the other two.
-What the thesis does not yet contain is a browser timing of the May append protocol, on this branch and on the frozen original page.
+
+The three contributions of Section~\ref{sec:intro} map onto the thesis as follows.
+The last-round update is Section~\ref{sec:midterm}, and its evidence is Table~\ref{tab:append} and Figure~\ref{fig:segments}.
+The direct construction is Section~\ref{sec:direct}, which also derives its cost.
+Its evidence is Tables~\ref{tab:trim}, \ref{tab:prev}, and~\ref{tab:ring}, together with the random-network check of Section~\ref{sec:measure}.
+The interface is Section~\ref{sec:ui}, and no timing in this thesis measures it.
+
+Three items remain open, and the thesis does not claim them.
+First, the browser protocol of Table~\ref{tab:append} has not been rerun on the current builds and on the frozen original page.
+The gain of the October construction and of the December fixes in the browser is therefore argued from headless timings only.
+Second, tree nodes are still allocated one at a time, and exhausting the \(256\,\mathrm{MB}\) module memory is not reported to the user.
+An arena allocator would address the first, and an explicit check the second.
+Third, a real worker thread waits for hosting that can send cross-origin isolation headers.
 
 \begin{thebibliography}{9}
 
