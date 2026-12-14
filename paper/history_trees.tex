@@ -103,7 +103,7 @@ Second, the window assumed that the user already knew the vocabulary.
 A newcomer could not tell a vista from a distinguishable class, or a stabilizing guess from a terminating halt.
 
 The work through the midterm poster attacked both problems, and it finished the first only for edits at the end of the timeline.
-This thesis states the model, the midterm algorithm, the construction that replaced it on 12~October, the two middle-edit fixes of 15~December, the interface work through 11~December, the midterm measurements, a headless timing of those fixes, and a headless comparison of the three builds the site publishes.
+This thesis states the model, the midterm algorithm, the construction that replaced it on 12~October, the two middle-edit fixes of 15~December, the interface work through 11~December, the midterm measurements, a headless timing of those fixes, and a comparison of the three builds the site publishes, headless and in a browser.
 The contributions are the following.
 
 \begin{enumerate}
@@ -467,7 +467,7 @@ A start-up race in which the page called into WebAssembly before the runtime had
 \section{Measurements}
 \label{sec:measure}
 
-The numbers in this section were recorded on 20~May 2026 and are the figures printed on the midterm poster.
+The first numbers in this section were recorded on 20~May 2026 and are the figures printed on the midterm poster.
 The machine was a Windows host with ten logical cores.
 The page ran in the integrated browser of Visual Studio Code, viewport \(1812\times 942\), in a foreground tab.
 Both builds were measured in that same tab, against two local servers, so that a background tab would not throttle one of them.
@@ -672,6 +672,76 @@ No rendered frame is included.}
 \label{tab:ring}
 \end{table}
 
+Tables~\ref{tab:prev} and~\ref{tab:ring} contain no drawing.
+Tables~\ref{tab:bsaved} and~\ref{tab:bring} repeat both protocols in a browser on 15~December, with the page drawing every frame.
+The pages are the \code{website/} directories that the Pages workflow publishes, served from the local host, so the three builds are the files a visitor loads.
+Microsoft Edge~159 was driven by Playwright~1.61.1 in a visible window with the \(1812\times 942\) viewport of Table~\ref{tab:append}, on the host of Table~\ref{tab:prev}, with background throttling disabled.
+The display refreshed at \(240\,\mathrm{Hz}\), so one frame lasted about \(4.2\,\mathrm{ms}\).
+Insertions, deletions, and moves to a round call the functions the toolbar calls, which the pages export for testing.
+A link edit in the last round is a mouse drag from agent \(0\) to agent \(n-1\), and its removal is the same drag with Ctrl held, as a user draws it.
+An edit counts as done when the frame that draws its result has been presented.
+The time runs from the call, or from the release of the mouse button, to the animation-frame callback that follows that frame.
+For edits made by a call, the tables give in parentheses the time spent inside the call alone, which is the browser's counterpart of the headless figures.
+A mouse edit runs inside the page's own frame, so it has no such figure.
+
+A timeout bounded every operation, the initial load of the network included.
+An operation that had not finished after \(120\,\mathrm{s}\) is marked TO.
+The browser was then closed, and the remaining operations of that build and length were not run.
+Prev reached the timeout at \(4000\) and \(8000\) rounds while loading the ring, because loading runs the same full replay as every Prev edit; its headless edit at \(4000\) rounds took \(298\,\mathrm{s}\).
+The timeout is not a memory failure: a headless Prev built with the page's \(256\,\mathrm{MB}\) limit loaded the \(4000\)-round ring and completed its middle edits.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}rrr@{}}
+\toprule
+Example & Prev & Pseudo MT & This branch \\
+\midrule
+Regular static & \(7.60\ (0.37)\) & \(7.50\ (0.20)\) & \(7.57\ (0.20)\) \\
+NORRIS~03, static & \(54.17\ (52.73)\) & \(7.37\ (0.43)\) & \(7.47\ (0.47)\) \\
+Terminating worst case & \(7.57\ (6.33)\) & \(7.43\ (0.27)\) & \(7.50\ (0.33)\) \\
+Stabilizing counter-example & \(7.47\ (3.13)\) & \(7.43\ (0.30)\) & \(7.53\ (0.23)\) \\
+\bottomrule
+\end{tabular}
+\caption{The middle insert of Table~\ref{tab:prev} in the browser, in milliseconds, 15~December 2026.
+Each figure runs until the frame showing the result has been presented, and the figure in parentheses is the time inside the call.
+Each is the median of five runs of three repetitions after one warmup.
+One frame lasted \(4.2\,\mathrm{ms}\).}
+\label{tab:bsaved}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+& \multicolumn{3}{c}{Middle edit} & \multicolumn{3}{c}{Last-round edit} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Rounds & Prev & Pseudo MT & This branch & Prev & Pseudo MT & This branch \\
+\midrule
+\(1000\) & \(7461\ (7447)\) & \(23.8\ (2.5)\) & \(23.9\ (2.5)\) & \(7489\) & \(22.8\) & \(23.3\) \\
+\(2000\) & \(42111\ (42081)\) & \(49.0\ (4.7)\) & \(49.7\ (5.0)\) & \(42127\) & \(44.2\) & \(44.9\) \\
+\(4000\) & TO & \(97.4\ (9.1)\) & \(99.0\ (9.5)\) & TO & \(90.2\) & \(89.4\) \\
+\(8000\) & TO & \(204.7\ (21.6)\) & \(201.3\ (21.3)\) & TO & \(177.2\) & \(179.2\) \\
+\bottomrule
+\end{tabular}
+\caption{The ring protocol of Table~\ref{tab:ring} in the browser, in milliseconds, 15~December 2026.
+Each figure runs until the frame showing the result has been presented, and the figure in parentheses is the time inside the call.
+The last-round edit is a mouse drag, so it has no figure in parentheses.
+Each figure is the mean of six edits.
+TO: an operation exceeded \(120\,\mathrm{s}\); for Prev at \(4000\) and \(8000\) rounds that operation was the initial load.}
+\label{tab:bring}
+\end{table}
+
+On the saved networks every insert of the two newer builds is finished within two frames, so the figure is set by the display rather than by the simulator.
+Prev stands apart only on NORRIS~03, where one insert takes \(54\,\mathrm{ms}\).
+On the ring, Prev needs \(7.5\,\mathrm{s}\) for one middle edit at \(1000\) rounds and \(42\,\mathrm{s}\) at \(2000\), and the other two need \(24\) and \(49\,\mathrm{ms}\).
+Inside the call the two newer builds take \(2.5\,\mathrm{ms}\) at \(1000\) rounds and \(21\,\mathrm{ms}\) at \(8000\), close to Table~\ref{tab:ring}, but the edit with its frame takes about ten times as long.
+The rest is drawing.
+The time after the call, which is the frame that draws the ring's tree of about \(6000\) nodes per \(1000\) rounds with every red edge, grows by about \(22\,\mathrm{ms}\) per \(1000\) rounds.
+A last-round edit, whose computation takes at most about \(2\,\mathrm{ms}\) in Table~\ref{tab:ring}, costs nearly as much as a middle edit for the same reason.
+In the browser the next cost to remove is therefore the drawing of a tall tree, not the edit.
+
 \section{Status and what remains}
 \label{sec:status}
 
@@ -684,7 +754,7 @@ Table~\ref{tab:status} lines the poster's schedule up with the repository on 15~
 \toprule
 Poster task & Planned & State on 15~December \\
 \midrule
-Faster middle edits & October & The tree suffix replay is the 12~October construction. The per-level layout trim and the ancestor walk were removed on 15~December, and a middle edit is now linear in the execution length. The three published builds are compared in Tables~\ref{tab:prev} and~\ref{tab:ring}. \\
+Faster middle edits & October & The tree suffix replay is the 12~October construction. The per-level layout trim and the ancestor walk were removed on 15~December, and a middle edit is now linear in the execution length. The three published builds are compared headless in Tables~\ref{tab:prev} and~\ref{tab:ring} and in a browser in Tables~\ref{tab:bsaved} and~\ref{tab:bring}. \\
 Long runs under the \(256\,\mathrm{MB}\) limit & November & The stack overflow is fixed. Full-view snapshots are gone. An arena allocator for tree nodes is still open. \\
 Student mode & December & Lessons predate the poster. December added the minimap and finished locale coverage of the counter and tooltips. \\
 Thesis text and demo & Dec.--Jan. & This draft. Three builds are published, including the original simulator. \\
@@ -726,16 +796,17 @@ After both changes the time is linear in the execution length, and the tree did 
 Tables~\ref{tab:prev} and~\ref{tab:ring} compare the three published builds, which since 15~December share that edit path apart from Prev.
 On the 36-agent static network one middle insert takes \(55.9\,\mathrm{ms}\) in the original simulator and under \(0.4\,\mathrm{ms}\) in the other two.
 On the \(4000\)-round ring the same edit takes \(298\,\mathrm{s}\) in the original simulator and under \(9\,\mathrm{ms}\) in the other two.
+In the browser, with its frame, it takes under \(0.1\,\mathrm{s}\) in the two newer builds, while the original page did not even load that ring within \(120\,\mathrm{s}\).
 
 The three contributions of Section~\ref{sec:intro} map onto the thesis as follows.
 The last-round update is Section~\ref{sec:midterm}, and its evidence is Table~\ref{tab:append} and Figure~\ref{fig:segments}.
 The direct construction is Section~\ref{sec:direct}, which also derives its cost.
-Its evidence is Tables~\ref{tab:trim}, \ref{tab:prev}, and~\ref{tab:ring}, together with the random-network check of Section~\ref{sec:measure}.
+Its evidence is the headless Tables~\ref{tab:trim}, \ref{tab:prev}, and~\ref{tab:ring}, the browser Tables~\ref{tab:bsaved} and~\ref{tab:bring}, and the random-network check of Section~\ref{sec:measure}.
 The interface is Section~\ref{sec:ui}, and no timing in this thesis measures it.
 
 Three items remain open, and the thesis does not claim them.
-First, the browser protocol of Table~\ref{tab:append} has not been rerun on the current builds and on the frozen original page.
-The gain of the October construction and of the December fixes in the browser is therefore argued from headless timings only.
+First, the append protocol of Table~\ref{tab:append} has not been rerun on the current builds and on the frozen original page; Tables~\ref{tab:bsaved} and~\ref{tab:bring} time middle and last-round edits in the browser, not appends.
+Drawing now dominates an edit of a long execution in the browser, and making it cheaper is open as well.
 Second, tree nodes are still allocated one at a time, and exhausting the \(256\,\mathrm{MB}\) module memory is not reported to the user.
 An arena allocator would address the first, and an explicit check the second.
 Third, a real worker thread waits for hosting that can send cross-origin isolation headers.
