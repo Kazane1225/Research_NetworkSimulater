@@ -15,7 +15,7 @@ emcc -O2 -sUSE_SDL=3 -sENVIRONMENT=node -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY
   "$root/tests/trim_parity.c" \
   "$root/src/queue.c" "$root/src/vector.c" "$root/src/history_tree.c" "$root/src/entity.c" \
   "$root/src/examples.c" "$root/src/network.c" "$root/src/auxdata.c" \
-  "$root/src/stabilizing_algo.c" "$root/src/terminating_algo.c" \
+  "$root/src/stabilizing_algo.c" "$root/src/terminating_algo.c" "$root/src/compute_job.c" \
   -o "$out/trim_parity.js"
 
 node "$out/trim_parity.js" inc "$seeds" > "$out/inc.txt"
