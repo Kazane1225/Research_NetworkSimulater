@@ -656,10 +656,16 @@ function getScenarios() {
 }
 
 // Reload the tutorial network and clear algorithm state for a Learn scenario.
+// The view is moved to the last round: an agent's vista only covers the rounds up to the
+// current one, so at round 1 the algorithms have nothing to work on and Step changes nothing.
 function prepareLearnNetwork() {
     if (!wasmHas('TutorialLoadNetwork')) return false;
     Module._TutorialLoadNetwork();
     if (algoState !== 0) cycleAlgoTo(0);
+    if (wasmHas('GetNumRounds') && wasmHas('GetCurrentRound')) {
+        const last = Module._GetNumRounds() - 1;
+        for (let i = 0; i < last && Module._GetCurrentRound() < last; i++) pressKey('ArrowDown', 'ArrowDown');
+    }
     return true;
 }
 
@@ -891,7 +897,9 @@ function onStepPressed() {
     }, 700);
 }
 
-document.getElementById('btn-step').addEventListener('click', onStepPressed);
+// Capture phase: the toolbar's own click listener (bindToolbarKeyButton) executes the step
+// synchronously, so the state before the step must be read ahead of it.
+document.getElementById('btn-step').addEventListener('click', onStepPressed, true);
 window.addEventListener('keydown', e => {
     if (guidedOpen && e.isTrusted && e.code === 'Space') onStepPressed();
     if (guidedOpen && e.code === 'Escape') { e.stopImmediatePropagation(); closeGuided(); }
