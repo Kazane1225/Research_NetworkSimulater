@@ -476,7 +476,7 @@ A held round button waits until the round has actually changed and the frame has
 
 When an algorithm is active, a banner under the toolbar names it, describes it in two sentences, and shows three live values: how many agents are uniquely identified out of \(n\), the number of distinguishable classes, and the round by which the algorithm is guaranteed to stabilize or terminate for the current \(n\).
 A line under the description says what to do next: select an agent or a tree node and press Space or Step.
-A legend at the bottom right of the tree panel names the node colours of the active algorithm: yellow for not yet guessed, green for correctly guessed or counted, red for an incorrect guess of the stabilizing algorithm, and cyan and orange for the initial-level and intermediate guesses of the terminating algorithm.
+A legend at the bottom right of the tree panel names the node colours of the active algorithm: yellow for not yet guessed, green for correctly guessed or counted, red for an incorrect guess of the stabilizing algorithm, and, for the terminating algorithm, orange for a guess that is not yet confirmed and cyan for the top two levels, which hold the leader's node from the start and the final count once the algorithm halts.
 A statistics panel at the bottom left of the network panel lists the number of agents \(n\), the leaders, the rounds, the links of the current round, the anonymity classes, and the uniquely identified agents.
 It can be closed and reopened, and the page remembers the choice.
 Messages from the simulator, such as ``Network loaded'' or a refused edit, appear as a toast at the bottom centre, red when the message reports a failure.
@@ -535,14 +535,20 @@ Each card is anchored next to the part of the page it describes, and that part i
 It explains the controls and does not change the network.
 
 Learn is an interactive lesson.
-It loads the six-agent, five-round tutorial network and offers two tabs, one for each algorithm.
+It loads the six-agent, ten-round tutorial network at its last round, and offers two tabs, one for each algorithm.
 The stabilizing scenario has nine steps and the terminating scenario seven.
 A step that asks for an action shows the action in a separate bar, outlines the button concerned, and offers a Skip button instead of Next.
 The panel polls the simulator every \(300\,\mathrm{ms}\) and moves on by itself once the action is done: the algorithm is active, an agent is selected, a step has been executed, or the guess at the root equals \(n\).
 The stabilizing scenario shows that early guesses may be wrong and that the output settles without a signal to stop.
 The terminating scenario shows that the algorithm commits only after a certificate and then halts, and its last step compares the two guarantees.
 After every step of the algorithm, the page compares the state before and after the step and states what changed in one line: how many more agents are uniquely identified, how the number of distinguishable classes changed, and how the guess at the root changed, with a check mark when it equals \(n\) (Figure~\ref{fig:ui-student}c).
+The line also counts the nodes that received a guess.
 Outside a lesson the same line appears as a toast.
+Until 15~December the tutorial network had five rounds and the lesson opened it at round~1.
+At round~1 a vista is a single level, so the first steps changed nothing, and five rounds are fewer than the terminating algorithm needs to halt on this network, so the terminating scenario could not be finished.
+The network now repeats its four symmetry-breaking rounds up to ten rounds; from every agent the stabilizing scenario settles in \(8\) steps and the terminating scenario halts after about \(30\).
+The commentary of the Step button also reported no change until that date, because it read the state after the step had already run.
+The banner and lessons stated the terminating bound as \(3n-3\), and now give \(3n-2\), the bound of the algorithm~\cite{diluna2022}.
 
 The Help button opens the command reference of Figure~\ref{fig:ui-help}b, which the H key opens in either mode.
 
@@ -557,7 +563,7 @@ The Help button opens the command reference of Figure~\ref{fig:ui-help}b, which 
 \caption{Student mode and the page settings of this branch.
 In (b) the lesson waits until the user presses Stabilizing, and Skip replaces Next.
 In (c) the root of the leader's vista shows \(6\), and the commentary line reports the change of the root guess.
-In (f) the terminating algorithm is active, so the legend lists the cyan and orange guesses.}
+In (f) the terminating algorithm is active, so the banner gives its bound \(3n-2\) and the legend adds the cyan and orange entries.}
 \label{fig:ui-student}
 \end{figure}
 
