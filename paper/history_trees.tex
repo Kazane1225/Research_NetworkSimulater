@@ -10,6 +10,7 @@
 \usepackage{enumitem}
 \usepackage[ruled,linesnumbered,vlined]{algorithm2e}
 \usepackage{float}
+\usepackage{graphicx}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,calc}
 \usepackage{pgfplots}
@@ -113,7 +114,7 @@ On the tutorial network this is about \(12.5\times\) faster than a full rebuild 
 Inserting, deleting, or rewriting a round anywhere keeps the prefix and resimulates the suffix.
 The tree no longer depends on per-agent copies, and the leader's node stays the first node of every level, which the terminating algorithm assumes.
 Since 15~December such an edit costs time linear in the execution length.
-\item An interface that carries the definitions: a glossary, a tour, guided lessons, English and Japanese text, and a minimap whose drawing cost follows the minimap's pixels rather than the number of tree edges.
+\item An interface that carries the definitions, compared with the original page in Section~\ref{sec:ui}: a toolbar and an algorithm banner in place of hidden keys, a colour legend and network statistics, a glossary, a tour, guided lessons with step commentary, English and Japanese text, a light and a dark theme, and a minimap whose drawing cost follows the minimap's pixels rather than the number of tree edges.
 \end{enumerate}
 
 \section{History trees}
@@ -424,37 +425,152 @@ The construction is a simulator algorithm, not a distributed one.
 It reads the whole interaction list of the round, which no single agent can see.
 The tree it writes is the same object the agents' vistas are cut out of, and the vista highlight is still how the page shows the difference between the network-wide tree and one agent's knowledge.
 
-\section{Making the tree readable}
+\section{The interface, before and after}
 \label{sec:ui}
 
-A fast update is wasted if the user cannot see what changed.
-The window is split by a draggable divider.
-The network panel draws agents and the directed links of the current round.
-The tree panel draws black edges, red edges, and the colour of each node under the active algorithm.
-A grey bar marks the current level.
-The user adds a link by dragging, deletes it with a modifier, makes it bidirectional with another, and applies the same edit to every round with a third.
-Inputs are the digit keys, with \(0\) for a leader.
-The algorithm buttons and the step button sit in the toolbar rather than behind a menu, and the legend names the colours.
+A fast update is wasted if the user cannot see what changed, or cannot tell what the colours on the tree mean.
+The interface was therefore rebuilt alongside the update path.
+This section compares the original page, which the site still publishes as Prev, with the page of this branch.
+Every screenshot was taken in Microsoft Edge~159 at \(1600\times 900\) pixels from a local copy of the published build, on 15~December, and every pair shows the same network in the same state.
 
-Student mode, already present at the midterm, hides nothing about the simulation and adds four layers of explanation.
-A glossary defines agent, leader, round, interaction, history tree, vista, distinguishable class, the counting problem, both algorithms, outdegree awareness, a non-branching level, and an isle.
-A tour walks the controls.
-A lesson loads the six-agent tutorial and advances only when the user performs the next action, for the stabilizing scenario and the terminating scenario separately.
-A help overlay lists the keys.
-All of that text exists in English and in Japanese.
-The lessons were revised again in July, before the poster.
-December did not replace them.
-It finished the surrounding chrome: the round and agent counter, and the toolbar tooltips, now follow the same locale tables.
+\newcommand{\uishot}[1]{\includegraphics[width=\linewidth]{figures/ui_#1.png}}
 
-Large trees were the remaining reading problem.
+\begin{figure}[t]
+\centering
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{prev_algo}\\[-0.2em]{\small (a) Prev}\end{minipage}\hfill
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{cur_algo}\\[-0.2em]{\small (b) This branch}\end{minipage}
+\caption{The same state in both pages: the nine-agent network \texttt{DefaultNetwork2}, one agent selected, the stabilizing algorithm active, and two steps executed.
+In Prev the algorithm is visible only through node colours and the status line at the bottom left, and the round buttons cover the round counter.
+This branch adds the toolbar, the algorithm banner with its live counts and bound, the network statistics, the colour legend, and the message toast.}
+\label{fig:ui-main}
+\end{figure}
+
+\subsection{The original page}
+
+In Prev the whole page is the SDL canvas on a white background (Figure~\ref{fig:ui-main}a).
+The only HTML elements are two buttons that insert and delete a round, fixed at the top left, where they cover the round and agent counter drawn by the canvas.
+Every other command is a key or a mouse gesture.
+Tab cycles through no algorithm, the stabilizing algorithm and the terminating algorithm, and Space executes one step, but nothing on the screen names the algorithm that is active.
+The only feedback is the colour of the nodes and a line of text at the bottom left, such as ``Execute step~2''.
+No legend says what the colours mean, and no text defines a vista or a distinguishable class.
+The H key replaces the drawing with a page of plain text that lists the commands (Figure~\ref{fig:ui-help}a).
+
+The tree is always scaled to fit its panel.
+Figure~\ref{fig:ui-tall}a shows a six-agent ring of \(60\) rounds, the ring of Section~\ref{sec:measure} cut short.
+Sixty levels share the height of the panel, the red edges of consecutive levels merge into one band, and the multiplicity labels shrink below legibility.
+Prev has no zoom, so a longer execution only compresses the picture further.
+
+\subsection{Toolbar, banner and panels}
+
+This branch keeps the canvas for the two panels and moves every command into an HTML toolbar (Figure~\ref{fig:ui-main}b).
+The toolbar is grouped.
+The round group moves to the previous or next round, inserts or deletes a round, and clears the links of the current round.
+The algorithm group selects none, stabilizing or terminating, and its Step button executes one step.
+The edit group deletes the selected agents and clears the selection.
+The tree group zooms in, zooms out, and toggles between the whole tree and a readable size.
+Load, Save, the display options, the theme and the language follow.
+Each button carries a tooltip that names its key.
+The buttons do not call the simulator directly: each one dispatches the key event of the shortcut it stands for, so Prev's keys still work and the C event handler remains the only path into the simulation.
+The round and zoom buttons repeat while held.
+A held round button waits until the round has actually changed and the frame has been drawn before it sends the next key, so a slow redraw does not queue a burst of rounds.
+
+When an algorithm is active, a banner under the toolbar names it, describes it in two sentences, and shows three live values: how many agents are uniquely identified out of \(n\), the number of distinguishable classes, and the round by which the algorithm is guaranteed to stabilize or terminate for the current \(n\).
+A line under the description says what to do next: select an agent or a tree node and press Space or Step.
+A legend at the bottom right of the tree panel names the node colours of the active algorithm: yellow for not yet guessed, green for correctly guessed or counted, red for an incorrect guess of the stabilizing algorithm, and cyan and orange for the initial-level and intermediate guesses of the terminating algorithm.
+A statistics panel at the bottom left of the network panel lists the number of agents \(n\), the leaders, the rounds, the links of the current round, the anonymity classes, and the uniquely identified agents.
+It can be closed and reopened, and the page remembers the choice.
+Messages from the simulator, such as ``Network loaded'' or a refused edit, appear as a toast at the bottom centre, red when the message reports a failure.
+The round and agent counter sits in the top left of the network panel, where nothing covers it.
+
+The display toggles of Prev, which were reachable only through single keys, are listed in an options panel with their keys (Figure~\ref{fig:ui-student}d): outdegree awareness, arrowheads, round or square nodes, the current-level highlight, the red-edge drawing mode, snapping agents to a grid, and two-way links by default.
+The same panel switches the statistics panel and Student mode.
+The help overlay became a dialog that groups the commands by panel, by modifier, by navigation, by editing, by algorithm and by display, shows a swatch for every node colour, and links to Viglietta's note on history trees~\cite{viglietta2024} (Figure~\ref{fig:ui-help}b).
+
+\begin{figure}[t]
+\centering
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{prev_help}\\[-0.2em]{\small (a) Prev}\end{minipage}\hfill
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{cur_help}\\[-0.2em]{\small (b) This branch}\end{minipage}
+\caption{The command reference, opened with H.
+Prev replaces the drawing with plain text.
+This branch opens a scrollable dialog grouped by task, with a swatch for each node colour.}
+\label{fig:ui-help}
+\end{figure}
+
+\subsection{Reading large trees}
+
 Once the tree is taller or wider than the panel, the user pans and zooms.
-The minimap appears when the view is zoomed in.
-It sits in the top corner of the tree panel, draws the current level as a horizontal line, and draws the viewport as a rectangle that can be dragged.
+Dragging an empty part of the tree panel scrolls it, Ctrl with the wheel or a pinch zooms around the cursor, Shift with the wheel scrolls sideways, and Z, X and F zoom in, zoom out and toggle the fit.
+A tree that does not fit is shown at a readable size, and a minimap appears in the top corner of the tree panel (Figure~\ref{fig:ui-tall}b).
+The minimap draws the current level as a horizontal line and the viewport as a rectangle that can be clicked or dragged.
 Early versions either dropped edges that fell below one pixel or replaced the edges with a filled silhouette, and a toast in the same corner covered the map.
 The December revision rasterizes every black edge of the tree into a pixel grid of the minimap's own size, capped at \(256\times 256\), and then strokes the occupied columns.
 An edge shorter than a pixel still leaves a mark, the selected vista is a second colour in the same grid, and the drawing cost follows the minimap's area rather than the number of tree edges.
 Zooming out stops at the fit size and stays there, so a later growth of the tree zooms again and the minimap returns.
 The toast moved to the bottom centre.
+
+\begin{figure}[t]
+\centering
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{prev_tall}\\[-0.2em]{\small (a) Prev}\end{minipage}\hfill
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{cur_tall}\\[-0.2em]{\small (b) This branch}\end{minipage}
+\caption{A six-agent ring of \(60\) rounds.
+Prev fits all \(60\) levels into the panel.
+This branch shows the top of the tree at a readable size, with the minimap at the top left of the tree panel.}
+\label{fig:ui-tall}
+\end{figure}
+
+\subsection{Student mode}
+
+Student mode is off by default.
+The options panel switches it on, and the page remembers the choice.
+It hides nothing about the simulation.
+It adds four toolbar buttons, Glossary, Tour, Learn and Help, each of which opens one layer of explanation (Figure~\ref{fig:ui-student}).
+The glossary, the tour and the lessons were already present at the midterm, and the lessons were revised again in July, before the poster.
+December did not replace them, and finished the text around them instead.
+
+The glossary is a dialog of fourteen entries: agent, leader, dynamic network, round, interaction, history tree, vista, distinguishable class, the counting problem, the stabilizing algorithm, the terminating algorithm, outdegree awareness, a non-branching level, and an isle or cut.
+Each entry ties the term to what the user sees, for instance that selecting an agent highlights its vista, and the dialog ends with the reference to the note on history trees.
+
+The tour is eight short cards.
+Each card is anchored next to the part of the page it describes, and that part is outlined while the card is open: the two panels, the round controls, the algorithm buttons and banner, stepping, loading a network, and the statistics panel.
+It explains the controls and does not change the network.
+
+Learn is an interactive lesson.
+It loads the six-agent, five-round tutorial network and offers two tabs, one for each algorithm.
+The stabilizing scenario has nine steps and the terminating scenario seven.
+A step that asks for an action shows the action in a separate bar, outlines the button concerned, and offers a Skip button instead of Next.
+The panel polls the simulator every \(300\,\mathrm{ms}\) and moves on by itself once the action is done: the algorithm is active, an agent is selected, a step has been executed, or the guess at the root equals \(n\).
+The stabilizing scenario shows that early guesses may be wrong and that the output settles without a signal to stop.
+The terminating scenario shows that the algorithm commits only after a certificate and then halts, and its last step compares the two guarantees.
+After every step of the algorithm, the page compares the state before and after the step and states what changed in one line: how many more agents are uniquely identified, how the number of distinguishable classes changed, and how the guess at the root changed, with a check mark when it equals \(n\) (Figure~\ref{fig:ui-student}c).
+Outside a lesson the same line appears as a toast.
+
+The Help button opens the command reference of Figure~\ref{fig:ui-help}b, which the H key opens in either mode.
+
+\begin{figure}[tp]
+\centering
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{stu_tour}\\[-0.2em]{\small (a) Tour, card 4 of 8, on the algorithm buttons}\end{minipage}\hfill
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{stu_learn_action}\\[-0.2em]{\small (b) Learn, waiting for an action}\end{minipage}\\[0.6em]
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{stu_learn_step}\\[-0.2em]{\small (c) Learn, after the step that settles the count}\end{minipage}\hfill
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{stu_options}\\[-0.2em]{\small (d) Display options, with the Student mode switch}\end{minipage}\\[0.6em]
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{stu_glossary}\\[-0.2em]{\small (e) Glossary}\end{minipage}\hfill
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{cur_ja_light}\\[-0.2em]{\small (f) Japanese text and the light theme}\end{minipage}
+\caption{Student mode and the page settings of this branch.
+In (b) the lesson waits until the user presses Stabilizing, and Skip replaces Next.
+In (c) the root of the leader's vista shows \(6\), and the commentary line reports the change of the root guess.
+In (f) the terminating algorithm is active, so the legend lists the cyan and orange guesses.}
+\label{fig:ui-student}
+\end{figure}
+
+\subsection{Language and theme}
+
+A button at the right end of the toolbar switches between English and Japanese.
+All text of the page comes from two locale tables, one per language: the toolbar labels and tooltips, the banner, the legend, the statistics, the help dialog, the glossary, the tour, both lessons, the step commentary, and the messages the simulator sends to the toast.
+The round and agent counter and the toolbar tooltips were the last strings to move into those tables, in December.
+A second button switches between a dark theme, the default, and a light theme (Figure~\ref{fig:ui-student}f).
+The page applies the stored theme before its first paint, so it does not flash the other theme while it loads.
+Both choices are remembered across visits.
+
+\subsection{Deployment}
 
 The page is deployed from GitHub Actions.
 A real worker thread cannot start there: GitHub Pages does not send the cross-origin isolation headers a pthread build of Emscripten requires, which is the limitation named on the poster.
@@ -802,7 +918,7 @@ The three contributions of Section~\ref{sec:intro} map onto the thesis as follow
 The last-round update is Section~\ref{sec:midterm}, and its evidence is Table~\ref{tab:append} and Figure~\ref{fig:segments}.
 The direct construction is Section~\ref{sec:direct}, which also derives its cost.
 Its evidence is the headless Tables~\ref{tab:trim}, \ref{tab:prev}, and~\ref{tab:ring}, the browser Tables~\ref{tab:bsaved} and~\ref{tab:bring}, and the random-network check of Section~\ref{sec:measure}.
-The interface is Section~\ref{sec:ui}, and no timing in this thesis measures it.
+The interface is Section~\ref{sec:ui}, whose evidence is the side-by-side screenshots of Figures~\ref{fig:ui-main}--\ref{fig:ui-tall} and the Student mode views of Figure~\ref{fig:ui-student}; no timing or user study in this thesis measures it.
 
 Three items remain open, and the thesis does not claim them.
 First, the append protocol of Table~\ref{tab:append} has not been rerun on the current builds and on the frozen original page; Tables~\ref{tab:bsaved} and~\ref{tab:bring} time middle and last-round edits in the browser, not appends.
