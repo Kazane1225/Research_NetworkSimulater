@@ -254,15 +254,18 @@ static bool CanTrimToLevel(int keepLevel){
     return true;
 }
 
-/* Removes the deepest level of finalHistory and of aux; entities move back to their parents. */
-static void TrimFinalHistoryLastLevel(void){
+/* Removes the deepest level of finalHistory and of aux; entities move back to their parents.
+   Without relayout, aux keeps stale widths, coordinates and anonymities, so the caller must
+   rebuild or extend aux before it is drawn or read by an algorithm. */
+static void TrimFinalHistoryLastLevel(bool relayout){
     int n=network->entities->tot;
     for(int i=0;i<n;i++)GetEntity(i)->finalLeaf=GetEntity(i)->finalLeaf->parent;
     Vector *deepest=GetLevel(aux->tot-1);
     int m=deepest->tot;
     HistoryTree **nodes=malloc((size_t)(m>0?m:1)*sizeof(HistoryTree*));
     for(int j=0;j<m;j++)nodes[j]=((AuxData*)deepest->items[j])->h;
-    TrimAuxDataOneLevel();
+    if(relayout)TrimAuxDataOneLevel();
+    else DropAuxDataLastLevel();
     for(int j=0;j<m;j++){
         HistoryTree *node=nodes[j];
         HistoryTree *par=node->parent;
@@ -279,23 +282,24 @@ static void TrimFinalHistoryLastLevel(void){
     free(nodes);
 }
 
+/* Leaves aux stale; only ExecuteNetworkReplayBegin calls it, and ReplayFinish rebuilds aux. */
 static void TrimFinalHistoryToLevel(int keepLevel){
     int keepAux=keepLevel+2;
-    while(aux&&aux->tot>keepAux)TrimFinalHistoryLastLevel();
+    while(aux&&aux->tot>keepAux)TrimFinalHistoryLastLevel(false);
 }
 
 /* Re-execute only the last round after its interactions changed. */
 void ReExecuteLastRound(void){
     int R=network->rounds->tot;
     if(R==0||!FinalHistoryHasLevels(R+2)){ExecuteNetwork();return;}
-    TrimFinalHistoryLastLevel();
+    TrimFinalHistoryLastLevel(false);
     ExtendFinalHistoryByRound(R-1);
 }
 
 /* Drop the deepest level after DeleteRound(last) removed the last round. */
 void RollBackLastRound(void){
     if(!FinalHistoryHasLevels(network->rounds->tot+3)){ExecuteNetwork();return;}
-    TrimFinalHistoryLastLevel();
+    TrimFinalHistoryLastLevel(true);
 }
 
 /* Add one level for the round InsertRound() just appended at the end. */

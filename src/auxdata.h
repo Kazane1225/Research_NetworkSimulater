@@ -27,6 +27,7 @@ void ResetAuxDataVariables(void);
 void ComputeAuxData(HistoryTree *h);
 void AppendAuxDataOneLevel(void);
 void TrimAuxDataOneLevel(void);
+void DropAuxDataLastLevel(void);
 void FreeAuxData(void);
 void SelectView(void);
 void SelectNodeXY(int x,int y,int *si,int *sj);

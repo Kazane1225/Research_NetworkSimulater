@@ -255,9 +255,9 @@ void AppendAuxDataOneLevel(void){
     ResetAuxDataVariables();
 }
 
-/* Remove the deepest AuxData level (inverse of AppendAuxDataOneLevel).
-   Used after tail rollback or before suffix replay to drop stale levels. */
-void TrimAuxDataOneLevel(void){
+/* Remove the deepest AuxData level without recomputing the layout of the remaining levels.
+   Widths, coordinates and anonymities stay stale until the caller rebuilds or extends aux. */
+void DropAuxDataLastLevel(void){
     if(!aux || aux->tot<=1)return;
     SetWindowContext(win1);
     int last=aux->tot-1;
@@ -279,7 +279,12 @@ void TrimAuxDataOneLevel(void){
     }
     FreeVector(deepest);
     DeleteVector(aux,last);
-    if(aux->tot<=0)return;
+}
+
+/* Remove the deepest AuxData level (inverse of AppendAuxDataOneLevel) and lay out the rest. */
+void TrimAuxDataOneLevel(void){
+    if(!aux || aux->tot<=1)return;
+    DropAuxDataLastLevel();
     for(int i=aux->tot-1;i>=0;i--){
         Vector *v=GetLevel(i);
         for(int j=0;j<v->tot;j++){
