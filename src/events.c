@@ -313,8 +313,12 @@ static void KeyPressed(SDL_Keycode key){
             win1->invalid=true;
             break;
         case SDLK_O:
+            e=FirstEntityCorrespondingToSelectedNode();
             outAware=!outAware;
             ExecuteNetwork();
+            // the rebuilt tree can have fewer nodes on a level, so the old (I,J) may be out of range
+            if(e)SelectNodeFromEntity(e);
+            else selectedNodeI=selectedNodeJ=-1;
             numSteps=-1;
             CountingAlgorithm();
             win1->invalid=true;
