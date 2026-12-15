@@ -46,8 +46,8 @@ Supervisor: Giovanni Viglietta}
 \vspace{-1.6em}
 \begin{center}
 \small
-Bachelor's thesis draft, extending the midterm poster of mid-October 2026.\\
-It covers the simulator as of 15~December 2026, including the revisions of 12~October, 6--11~December, and the two middle-edit fixes of 15~December.
+Bachelor's thesis (draft).
+The implementation described is that of 15~December 2026.
 \end{center}
 \vspace{-0.4em}
 
@@ -107,7 +107,7 @@ Since 15~December such an edit costs time linear in the execution length.
 \item An interface that carries the definitions, compared with the original page in Section~\ref{sec:ui}: a toolbar and an algorithm banner in place of hidden keys, a colour legend and network statistics, a glossary, a tour, guided lessons with step commentary, English and Japanese text, a light and a dark theme, and a minimap whose drawing cost follows the minimap's pixels rather than the number of tree edges.
 \end{enumerate}
 
-\section{History trees}
+\section{History Trees}
 \label{sec:model}
 
 An execution is a sequence of rounds.
@@ -198,7 +198,7 @@ Rounds \(1\) through \(4\) each add a different pair of leader links, and the st
 The same repository stores the examples used to inspect the bounds: a terminating worst case of length \(3n-3\), a \(2n-O(1)\) lower-bound family, a \(1.5n-2\) family, a network on which the stabilizing guesses stay wrong for an arbitrarily long prefix, the Boldi--Vigna bipartite anonymous graph, and a regular static anonymous graph, plus the counter-examples under \code{networks/}.
 The simulator is the place where those files are watched level by level.
 
-\section{What an edit has to recompute}
+\section{Recomputation Cost of an Edit}
 \label{sec:cost}
 
 The page keeps three pieces of state.
@@ -229,7 +229,7 @@ The same walk was the one that crashed deep middle edits.
 Separately, the linear memory of the WebAssembly module is \(256\,\mathrm{MB}\).
 Any scheme that keeps a full copy of every view at every checkpoint eventually spends that budget on copies rather than on the live tree.
 
-\section{Recomputing only the last round}
+\section{Incremental Update of the Last Round}
 \label{sec:midterm}
 
 Most edits in an interactive session touch the round the user is looking at, and the user is usually looking at the last round.
@@ -290,7 +290,7 @@ The October construction below replaces that path; it does not restore the check
 The per-agent snapshots were deleted in October.
 The Merkle hash and the merge remain in the tree module, but network execution no longer calls them.
 
-\section{Building the history tree directly}
+\section{Direct Construction of the History Tree}
 \label{sec:direct}
 
 The observation that makes the per-agent views unnecessary is the definition in Section~\ref{sec:model}.
@@ -415,7 +415,7 @@ The construction is a simulator algorithm, not a distributed one.
 It reads the whole interaction list of the round, which no single agent can see.
 The tree it writes is the same object the agents' vistas are cut out of, and the vista highlight is still how the page shows the difference between the network-wide tree and one agent's knowledge.
 
-\section{The interface, before and after}
+\section{User Interface}
 \label{sec:ui}
 
 A fast update is wasted if the user cannot see what changed, or cannot tell what the colours on the tree mean.
@@ -435,7 +435,7 @@ This branch adds the toolbar, the algorithm banner with its live counts and boun
 \label{fig:ui-main}
 \end{figure}
 
-\subsection{The original page}
+\subsection{The Original Interface}
 
 In Prev the whole page is the SDL canvas on a white background (Figure~\ref{fig:ui-main}a).
 The page holds no HTML control, and every command is a key or a mouse gesture.
@@ -449,7 +449,7 @@ Figure~\ref{fig:ui-tall}a shows a six-agent ring of \(60\) rounds, the ring of S
 Sixty levels share the height of the panel, the red edges of consecutive levels merge into one band, and the multiplicity labels shrink below legibility.
 Prev has no zoom, so a longer execution only compresses the picture further.
 
-\subsection{Toolbar, banner and panels}
+\subsection{Toolbar, Algorithm Banner, and Panels}
 
 This branch keeps the canvas for the two panels and moves every command into an HTML toolbar (Figure~\ref{fig:ui-main}b).
 The toolbar is grouped.
@@ -485,7 +485,7 @@ This branch opens a scrollable dialog grouped by task, with a swatch for each no
 \label{fig:ui-help}
 \end{figure}
 
-\subsection{Reading large trees}
+\subsection{Navigation of Large Trees}
 
 Once the tree is taller or wider than the panel, the user pans and zooms.
 Dragging an empty part of the tree panel scrolls it, Ctrl with the wheel or a pinch zooms around the cursor, Shift with the wheel scrolls sideways, and Z, X and F zoom in, zoom out and toggle the fit.
@@ -507,7 +507,7 @@ This branch shows the top of the tree at a readable size, with the minimap at th
 \label{fig:ui-tall}
 \end{figure}
 
-\subsection{Student mode}
+\subsection{Student Mode}
 
 Student mode is off by default.
 The options panel switches it on, and the page remembers the choice.
@@ -556,7 +556,7 @@ In (f) the terminating algorithm is active, so the banner gives its bound \(3n-2
 \label{fig:ui-student}
 \end{figure}
 
-\subsection{Language and theme}
+\subsection{Localization and Themes}
 
 A button at the right end of the toolbar switches between English and Japanese.
 All text of the page comes from two locale tables, one per language: the toolbar labels and tooltips, the banner, the legend, the statistics, the help dialog, the glossary, the tour, both lessons, the step commentary, and the messages the simulator sends to the toast.
@@ -575,7 +575,7 @@ One is a pseudo multi-thread experiment on a separate branch.
 One, added on 6~December, is the original simulator, the version that rebuilds from round zero on every edit, frozen so that the comparison does not move.
 A start-up race in which the page called into WebAssembly before the runtime had finished initialising was fixed on 9~December.
 
-\section{Measurements}
+\section{Experimental Evaluation}
 \label{sec:measure}
 
 The first numbers in this section were recorded on 20~May 2026 and are the figures printed on the midterm poster.
@@ -853,41 +853,7 @@ The time after the call, which is the frame that draws the ring's tree of about 
 A last-round edit, whose computation takes at most about \(2\,\mathrm{ms}\) in Table~\ref{tab:ring}, costs nearly as much as a middle edit for the same reason.
 In the browser the next cost to remove is therefore the drawing of a tall tree, not the edit.
 
-\section{Status and what remains}
-\label{sec:status}
-
-Table~\ref{tab:status} lines the poster's schedule up with the repository on 15~December 2026.
-
-\begin{table}[H]
-\centering
-\small
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.16\linewidth}>{\raggedright\arraybackslash}p{0.48\linewidth}@{}}
-\toprule
-Poster task & Planned & State on 15~December \\
-\midrule
-Faster middle edits & October & The tree suffix replay is the 12~October construction. The per-level layout trim and the ancestor walk were removed on 15~December, and a middle edit is now linear in the execution length. The three published builds are compared headless in Tables~\ref{tab:prev} and~\ref{tab:ring} and in a browser in Tables~\ref{tab:bsaved} and~\ref{tab:bring}. \\
-Long runs under the \(256\,\mathrm{MB}\) limit & November & The stack overflow is fixed. Full-view snapshots are gone. An arena allocator for tree nodes is still open. \\
-Student mode & December & Lessons predate the poster. December added the minimap and finished locale coverage of the counter and tooltips. \\
-Thesis text and demo & Dec.--Jan. & This draft. Three builds are published, including the original simulator. \\
-Worker thread on the public page & (no month) & Still blocked. Pages does not send the headers a pthread module needs. \\
-\bottomrule
-\end{tabular}
-\caption{The remaining-work list from the midterm poster, and the state of this branch.}
-\label{tab:status}
-\end{table}
-
-The memory question is narrower than it was at the poster.
-The implementation no longer retains a checkpoint copy of every view, which is what pushed the earlier middle-edit path into the \(256\,\mathrm{MB}\) ceiling.
-The live tree and its auxiliary tables still grow with \(R\) and with the number of distinct classes, and a failed allocation is not yet reported as a clean limit.
-Replacing per-node allocation with an arena scoped to one execution is the remaining item on the project list.
-It reduces allocator traffic.
-It does not raise the \(256\,\mathrm{MB}\) ceiling.
-
-The worker thread is a hosting constraint rather than an algorithmic one.
-A pthread build needs cross-origin isolation, and the public page cannot set those headers.
-The pseudo multi-thread branch is deployed so the experiment can be opened, and it is not the execution path described in Section~\ref{sec:direct}.
-
-\section{Conclusion}
+\section{Conclusion and Future Work}
 \label{sec:conclusion}
 
 The simulator's job is to keep a history tree aligned with a network the user is editing, and to make the counting algorithms legible on that tree.
@@ -915,12 +881,44 @@ The direct construction is Section~\ref{sec:direct}, which also derives its cost
 Its evidence is the headless Tables~\ref{tab:trim}, \ref{tab:prev}, and~\ref{tab:ring}, the browser Tables~\ref{tab:bsaved} and~\ref{tab:bring}, and the random-network check of Section~\ref{sec:measure}.
 The interface is Section~\ref{sec:ui}, whose evidence is the side-by-side screenshots of Figures~\ref{fig:ui-main}--\ref{fig:ui-tall} and the Student mode views of Figure~\ref{fig:ui-student}; no timing or user study in this thesis measures it.
 
-Three items remain open, and the thesis does not claim them.
-First, the append protocol of Table~\ref{tab:append} has not been rerun on the current builds and on the frozen original page; Tables~\ref{tab:bsaved} and~\ref{tab:bring} time middle and last-round edits in the browser, not appends.
+\subsection{Remaining Work}
+\label{sec:status}
+
+Table~\ref{tab:status} compares the remaining-work list of the midterm poster with the state of the implementation on 15~December 2026.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.16\linewidth}>{\raggedright\arraybackslash}p{0.48\linewidth}@{}}
+\toprule
+Poster task & Planned & State on 15~December \\
+\midrule
+Faster middle edits & October & The tree suffix replay is the 12~October construction. The per-level layout trim and the ancestor walk were removed on 15~December, and a middle edit is now linear in the execution length. The three published builds are compared headless in Tables~\ref{tab:prev} and~\ref{tab:ring} and in a browser in Tables~\ref{tab:bsaved} and~\ref{tab:bring}. \\
+Long runs under the \(256\,\mathrm{MB}\) limit & November & The stack overflow is fixed. Full-view snapshots are gone. An arena allocator for tree nodes is still open. \\
+Student mode & December & Lessons predate the poster. December added the minimap and finished locale coverage of the counter and tooltips. \\
+Thesis text and demo & Dec.--Jan. & This draft. Three builds are published, including the original simulator. \\
+Worker thread on the public page & (no month) & Still blocked. Pages does not send the headers a pthread module needs. \\
+\bottomrule
+\end{tabular}
+\caption{The remaining-work list of the midterm poster and the state of the implementation on 15~December 2026.}
+\label{tab:status}
+\end{table}
+
+Three items remain open, and this thesis does not claim them.
+
+\begin{enumerate}
+\item \emph{Browser timing of appends and drawing cost.}
+The append protocol of Table~\ref{tab:append} has not been rerun on the current builds and on the frozen original page; Tables~\ref{tab:bsaved} and~\ref{tab:bring} time middle and last-round edits in the browser, not appends.
 Drawing now dominates an edit of a long execution in the browser, and making it cheaper is open as well.
-Second, tree nodes are still allocated one at a time, and exhausting the \(256\,\mathrm{MB}\) module memory is not reported to the user.
-An arena allocator would address the first, and an explicit check the second.
-Third, a real worker thread waits for hosting that can send cross-origin isolation headers.
+\item \emph{Memory.}
+The implementation no longer retains a checkpoint copy of every view, which is what pushed the earlier middle-edit path into the \(256\,\mathrm{MB}\) ceiling.
+The live tree and its auxiliary tables still grow with \(R\) and with the number of distinct classes, tree nodes are still allocated one at a time, and exhausting the module memory is not reported to the user.
+An arena allocator scoped to one execution would reduce allocator traffic, although it would not raise the ceiling, and an explicit check would report the limit.
+\item \emph{Worker thread.}
+This is a hosting constraint rather than an algorithmic one.
+A pthread build needs cross-origin isolation, and the public page cannot set those headers.
+The pseudo multi-thread branch is deployed so that the experiment can be opened, but it is not the execution path described in Section~\ref{sec:direct}.
+\end{enumerate}
 
 \begin{thebibliography}{9}
 
