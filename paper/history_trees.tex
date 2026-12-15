@@ -575,8 +575,43 @@ One is a pseudo multi-thread experiment on a separate branch.
 One, added on 6~December, is the original simulator, the version that rebuilds from round zero on every edit, frozen so that the comparison does not move.
 A start-up race in which the page called into WebAssembly before the runtime had finished initialising was fixed on 9~December.
 
+The pseudo multi-thread build dates from August, when a middle edit still replayed every round and could freeze the page for seconds.
+Since a real worker thread cannot run on Pages, that branch added a single-threaded cooperative scheduler that splits a full recomputation across animation frames.
+The network panel keeps drawing while such a job runs, a spinner shows the elapsed time, and the history tree switches to the new state only when the job has finished.
+Once a middle edit replays only the suffix in linear time, the case the scheduler was built for has largely gone.
+A middle edit of an \(8000\)-round execution computes in about \(20\,\mathrm{ms}\) (Table~\ref{tab:ring}), close to one frame at \(60\,\mathrm{Hz}\), and that build's toolbar already runs such an edit synchronously, using its chunked job only for a full rebuild.
+Against that small gain, the scheduler requires a busy guard that every edit path must respect, a history tree that lags behind the network on screen while a job runs, and scheduler code that every change to the replay must be kept consistent with.
+This branch therefore stays single-threaded, and the pseudo multi-thread build is kept as a published point of comparison.
+
 \section{Experimental Evaluation}
 \label{sec:measure}
+
+This section reports measurements taken at two points in the project, and Table~\ref{tab:experiments} lists them.
+The May measurements are those of the midterm poster and time the last-round path in a browser.
+The December measurements time the current direct construction.
+They ran on one Windows host with an Intel Core Ultra~5~225 and ten logical cores, with binaries built by Emscripten~5.0.5 at \code{-O2}.
+\emph{Headless} means a harness run under Node~24 with no drawing.
+\emph{Browser} means the published page, with a rendered frame included in every time.
+Headless and browser times are therefore not comparable with each other.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.21\linewidth}@{}}
+\toprule
+Question & Builds compared & Setting & Reported in \\
+\midrule
+Last-round appends at the midterm & Incremental last-round path; original & Browser, May & Table~\ref{tab:append}, Figure~\ref{fig:segments} \\
+Middle edits before July & Checkpoint path (removed 9~July); original & Browser, May--June & Text only \\
+Effect of each middle-edit fix & Before the fixes; layout trim only; both fixes & Headless, December & Table~\ref{tab:trim} \\
+Correctness of incremental edits & This branch against a rebuild from round zero & Headless, December & Text \\
+The published builds & Prev; pseudo multi-thread; this branch & Headless, December & Tables~\ref{tab:prev} and~\ref{tab:ring} \\
+The published builds as a visitor sees them & Prev; pseudo multi-thread; this branch & Browser, December & Tables~\ref{tab:bsaved} and~\ref{tab:bring} \\
+\bottomrule
+\end{tabular}
+\caption{The experiments of this section.}
+\label{tab:experiments}
+\end{table}
 
 The first numbers in this section were recorded on 20~May 2026 and are the figures printed on the midterm poster.
 The machine was a Windows host with ten logical cores.
@@ -665,40 +700,46 @@ A short-suffix insert, whose remaining cost was the full history merge and the a
 The checkpoint path was removed on 9~July.
 The poster's statement that middle edits were not faster describes the code at the poster, where those edits called a full rebuild.
 
-The layout change of 15~December was timed headlessly, apart from the browser protocol of Table~\ref{tab:append}.
-Both binaries were Emscripten~7.0.5 at \code{-O2}, run under Node, with no drawing.
+The two middle-edit fixes of 15~December were timed headlessly, apart from the browser protocol of Table~\ref{tab:append}.
+Three binaries were built from one harness: the source immediately before the fixes (commit \code{2eeca3f}), the source with the layout trim only (\code{59bed4a}), and the source with both the layout trim and the removal of the ancestor walk (\code{2ff2393}).
 The clock is \code{emscripten\_get\_now}.
 The network is six agents on a bidirectional ring, plus one extra bidirectional link per round from a fixed seed.
 A middle edit inserts a round at index \(1\), replays from that round, deletes the inserted round, and replays again.
-Table~\ref{tab:trim} reports the mean of those two edits over three repetitions.
-The ``before'' column is the same program compiled from the source immediately before the change.
-A digest of every auxiliary field and of each agent's leaf agreed between the two binaries at \(200\), \(500\), and every length in the table.
-An edit applied to every round costs essentially the same as the middle column, because it also replays from round zero.
-From \(1000\) to \(4000\) rounds the execution length grows by a factor of four and the new middle-edit time grows by about eighteen, so the remaining cost is not the linear layout pass.
-It was the \(nSR\) term of Section~\ref{sec:direct}, the ancestor walk on node creation.
-To test that, this branch was built on the host of Table~\ref{tab:prev} with only that walk deleted, and the two builds were timed in one separate, paired run of the same harness.
-The digests agreed with the unmodified build at \(1000\), \(2000\), \(4000\), and \(8000\) rounds.
-At those four lengths the middle edit took \(13.7\), \(60.7\), \(246\), and \(1802\,\mathrm{ms}\) with the walk, and \(2.2\), \(3.8\), \(8.1\), and \(21.7\,\mathrm{ms}\) without it.
-With the walk the time roughly quadruples when the length doubles, and without it the time roughly doubles.
+A last-round edit adds one link to the final round, replays that round only, and removes the link again.
+Each run reports the mean of those edits over three repetitions.
+The three binaries were run in turn, and Table~\ref{tab:trim} gives the median of five runs.
+The five middle-edit times of each cell differ by at most ten percent.
+A digest of every auxiliary field and of each agent's leaf agreed among the three binaries at every length in the table.
+An edit applied to every round costs essentially the same as a middle edit, because it also replays from round zero.
+
+The layout trim alone divides the middle edit by four to five, but the time still roughly quadruples, or more, when the length doubles.
+The remaining quadratic cost was the \(nSR\) term of Section~\ref{sec:direct}, the ancestor walk on node creation.
+Without it the time roughly doubles when the length doubles.
+At \(4000\) rounds a middle edit takes \(7.3\,\mathrm{ms}\) against \(1.15\,\mathrm{s}\) before both fixes, a factor of about \(160\), and at \(8000\) rounds the factor is about \(360\).
 The walk was then removed from both published builds.
 On the \(2000\) random networks described below, the \(79419\) per-edit digests were identical before and after the removal, and identical to a rebuild from round zero.
 
 \begin{table}[H]
 \centering
 \small
-\begin{tabular}{@{}lrrrr@{}}
+\begin{tabular}{@{}lrrrrrr@{}}
 \toprule
-Rounds & Middle, before & Middle, after & Last round, before & Last round, after \\
+& \multicolumn{3}{c}{Middle edit (ms)} & \multicolumn{3}{c}{Last-round edit (ms)} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Rounds & Before & Trim only & Both fixes & Before & Trim only & Both fixes \\
 \midrule
-\(1000\) & \(151.52\,\mathrm{ms}\) & \(18.23\,\mathrm{ms}\) & \(0.72\,\mathrm{ms}\) & \(0.41\,\mathrm{ms}\) \\
-\(2000\) & \(650.01\,\mathrm{ms}\) & \(68.15\,\mathrm{ms}\) & \(2.00\,\mathrm{ms}\) & \(1.08\,\mathrm{ms}\) \\
-\(4000\) & \(3082.20\,\mathrm{ms}\) & \(333.81\,\mathrm{ms}\) & \(3.91\,\mathrm{ms}\) & \(2.25\,\mathrm{ms}\) \\
+\(1000\) & \(59.96\) & \(13.45\) & \(1.91\) & \(0.28\) & \(0.17\) & \(0.14\) \\
+\(2000\) & \(244.74\) & \(56.24\) & \(3.65\) & \(0.59\) & \(0.39\) & \(0.26\) \\
+\(4000\) & \(1151.86\) & \(225.52\) & \(7.29\) & \(1.70\) & \(0.97\) & \(0.67\) \\
+\(8000\) & \(6376.93\) & \(1461.71\) & \(17.79\) & \(4.88\) & \(3.30\) & \(1.60\) \\
 \bottomrule
 \end{tabular}
-\caption{Headless edits on a six-agent ring, 15~December 2026.
+\caption{Headless edits on a six-agent ring at three source states, 15~December 2026.
+\emph{Before} is the source immediately before the fixes, \emph{Trim only} adds the layout trim, and \emph{Both fixes} also removes the ancestor walk.
 A middle edit keeps the first round and replays the rest.
-The last-round columns rewrite one link of the final round and replay that round only.
-Neither column includes a rendered frame, so these times are not comparable with Table~\ref{tab:append}.}
+A last-round edit rewrites one link of the final round and replays that round only.
+Each figure is the median of five runs of three repetitions.
+No rendered frame is included, so these times are not comparable with Table~\ref{tab:append}.}
 \label{tab:trim}
 \end{table}
 
@@ -715,13 +756,16 @@ The poster's own line on middle edits is that they were not faster.
 The checkpoint path that had sped them up was removed on 9~July, so a middle edit at the poster again ran the original simulator: every round is applied to each agent's view, and the views are then merged.
 That is the program published as Prev.
 Table~\ref{tab:prev} times one middle insert on four saved examples in the three builds the site publishes: Prev, the pseudo multi-thread build, and this branch.
+The pseudo multi-thread build is included for two reasons.
+It is one of the pages a visitor can open.
+It also shares the direct construction and both fixes of 15~December while running under a different scheduler, so matching times in the two newer builds show that the gain comes from the algorithmic changes and not from how the work is scheduled.
 The three sources are the ones the Pages workflow deploys: Prev is the \code{prev-site} branch, the pseudo multi-thread build is \code{cursor/multi-thread-260e} at commit \code{3d993a3}, and this branch is \code{feature/improve\_algorithm} at commit \code{2ca0a0c}.
 Both of the last two include the removal of the ancestor walk, and the pseudo multi-thread build also received the layout trim of 15~December, which it had lacked.
 The \code{prev-site} branch holds only the compiled page, so Prev was rebuilt from the original source on \code{main}, whose \code{ExecuteNetwork} is the one in that page.
 The insert is the toolbar action: copy the previous round's links into a new round at index \(R/2\), then recompute.
 Prev calls \code{ExecuteNetwork}.
 The other two call \code{ExecuteNetworkFromRound}, which is also what the pseudo multi-thread build's toolbar runs for an edit in the middle; its chunked job is used only when a full rebuild is requested.
-All three binaries were built on 15~December with Emscripten~5.0.5 at \code{-O2} and run under Node~24 on a Windows host with an Intel Core Ultra~5~225 and ten logical cores, with drawing off and outdegree awareness off.
+All three binaries were built on 15~December with the toolchain of Table~\ref{tab:trim} and run on the same host, with drawing off and outdegree awareness off.
 Each run reports the mean of three repetitions after one warmup, and each figure is the median of five such runs.
 The examples are short, tens of rounds, so the times are not on the scale of Table~\ref{tab:trim}.
 The ratio is the comparison the poster could not make.
@@ -777,7 +821,7 @@ Rounds & Prev & Pseudo MT & This branch & Prev & Pseudo MT & This branch \\
 \bottomrule
 \end{tabular}
 \caption{The three published builds on the six-agent ring of Table~\ref{tab:trim}, 15~December 2026, measured on the host of Table~\ref{tab:prev}.
-The host and compiler differ from Table~\ref{tab:trim}, so compare times within this table only.
+The host and toolchain are those of Table~\ref{tab:trim}.
 Prev at \(2000\) and \(4000\) rounds is one repetition, Prev was not run at \(8000\) rounds, and every other figure is the mean of three.
 No rendered frame is included.}
 \label{tab:ring}
@@ -868,7 +912,7 @@ The December interface work makes a tree of that height navigable, and publishes
 Until 15~December two costs kept a middle edit near round \(0\) quadratic in the execution length.
 The auxiliary tables were trimmed one level at a time, and every node creation walked to the root for a field that only the removed checkpoint path needed.
 A middle edit now lays the tables out once, at the end of the suffix, and creates each node in constant time apart from its red edges.
-On a six-agent ring of \(4000\) rounds the first change cut the headless time from \(3.08\,\mathrm{s}\) to \(0.33\,\mathrm{s}\).
+On a six-agent ring of \(4000\) rounds the first change cut the headless time from \(1.15\,\mathrm{s}\) to \(0.23\,\mathrm{s}\), and the second to \(7.3\,\mathrm{ms}\).
 After both changes the time is linear in the execution length, and the tree did not change.
 Tables~\ref{tab:prev} and~\ref{tab:ring} compare the three published builds, which since 15~December share that edit path apart from Prev.
 On the 36-agent static network one middle insert takes \(55.9\,\mathrm{ms}\) in the original simulator and under \(0.4\,\mathrm{ms}\) in the other two.
