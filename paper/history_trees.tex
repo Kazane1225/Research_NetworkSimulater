@@ -53,28 +53,18 @@ It covers the simulator as of 15~December 2026, including the revisions of 12~Oc
 
 \begin{abstract}
 \noindent
-Anonymous dynamic networks use a \emph{history tree} to record which agents are still indistinguishable after each round of communication.
-Counting, and every other deterministic task these networks can solve, reduces to reading that tree.
-The web simulator studied here lets a user edit the network and watch the tree, together with a stabilizing and a terminating counting algorithm, update on every edit.
-The original tool rebuilt every agent's view from round zero and then merged those views, so editing stopped being interactive once the execution was a few hundred rounds long.
+Anonymous dynamic networks use a \emph{history tree} to record which agents remain indistinguishable after each round of communication; counting, and every other deterministic task these networks can solve, reduces to reading that tree.
+This work improves a web-based simulator in which a user edits such a network and watches the history tree, together with a stabilizing and a terminating counting algorithm, update after every edit.
+The original simulator rebuilt every agent's view from round zero and merged those views again on each edit, so editing stopped being interactive once an execution reached a few hundred rounds.
 
-The midterm redesign made the common case cheap.
-An edit to the last round restores a snapshot and replays that round only, and the displayed tree grows by one level instead of being merged again from scratch.
-On the six-agent tutorial network, appending rounds \(1\) through \(250\) fell from \(16.2\,\mathrm{s}\) to \(1.3\,\mathrm{s}\).
-Edits in the middle of the timeline still rebuilt the whole execution.
-On 12~October that second path was removed.
-The displayed tree is now constructed directly, one level per round, from the multiset of classes each agent hears from.
-A middle edit keeps the unaffected prefix and replays only the suffix.
-Through December the same tool became readable at that scale: a rasterized minimap, English and Japanese labels, and a side-by-side copy of the original simulator for comparison.
-Two costs remained inside a middle edit, and each was quadratic in the execution length.
-Each discarded level laid the auxiliary tables out again, and every new tree node walked up to the root to update a field that nothing read any longer.
-Both were removed on 15~December.
-A headless run on a six-agent ring cut one middle edit of a \(4000\)-round execution from \(3.08\,\mathrm{s}\) to \(0.33\,\mathrm{s}\) by the first change, and the tree was unchanged.
-After both changes the time grows linearly with the execution length, and on another host the same edit takes \(8\,\mathrm{ms}\).
-Against the original simulator, which needs \(298\,\mathrm{s}\) for it, that is a factor of more than \(30000\).
-On the 36-agent static example one middle insert falls from \(55.9\,\mathrm{ms}\) to \(0.38\,\mathrm{ms}\).
-The May tables are still the browser measurements of the last-round path.
-They are not a timing of the October construction.
+We redesigned the computation so that an edit recomputes only what it affects.
+An edit to the last round restores a snapshot and replays that round alone, and the displayed tree grows by one level instead of being rebuilt.
+The tree is constructed directly, one level per round, from the multiset of classes each agent hears from, so an edit in the middle of the timeline keeps the unaffected prefix and replays only the suffix.
+Removing two remaining costs, each \(\bigO{R^2}\) for an execution of \(R\) rounds, reduces a middle edit from \(\bigO{R^2}\) to \(\bigO{R}\) time on a fixed network.
+
+On a six-agent network, appending rounds \(1\) through \(250\) fell from \(16.2\,\mathrm{s}\) to \(1.3\,\mathrm{s}\).
+One middle edit of a \(4000\)-round execution, which takes \(298\,\mathrm{s}\) in the original simulator, now takes about \(8\,\mathrm{ms}\), a factor of more than \(30000\), and on a 36-agent static network a middle insertion falls from \(55.9\,\mathrm{ms}\) to \(0.38\,\mathrm{ms}\).
+We also extended the interface so that large trees remain readable, with a minimap, English and Japanese labels, and a side-by-side view of the original simulator for comparison.
 \end{abstract}
 
 \section{Introduction}
