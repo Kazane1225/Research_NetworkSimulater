@@ -113,7 +113,7 @@ On the tutorial network this is about \(12.5\times\) faster than a full rebuild 
 Inserting, deleting, or rewriting a round anywhere keeps the prefix and resimulates the suffix.
 The tree no longer depends on per-agent copies, and the leader's node stays the first node of every level, which the terminating algorithm assumes.
 Such an edit costs time linear in the execution length.
-\item An interface that carries the definitions, compared with Original in Section~\ref{sec:ui}: a toolbar and an algorithm banner in place of hidden keys, a colour legend and network statistics, a glossary, a tour, guided lessons with step commentary, English and Japanese text, a light and a dark theme, and a minimap whose drawing cost follows the minimap's pixels rather than the number of tree edges.
+\item An interface that carries the definitions, compared with Original in Section~\ref{sec:ui}: a toolbar and an algorithm banner in place of hidden keys, a colour legend and network statistics, a glossary, a tour, guided lessons with step commentary, English and Japanese text, a light and a dark theme, and a minimap whose number of drawn lines is bounded by its own size rather than by the number of tree edges.
 \end{enumerate}
 
 \section{History Trees}
@@ -494,7 +494,8 @@ A tree that does not fit is shown at a readable size, and a minimap appears in t
 The minimap draws the current level as a horizontal line and the viewport as a rectangle that can be clicked or dragged.
 Dropping edges that fall below one pixel, or replacing them with a filled silhouette, would hide the structure of a tall tree.
 The minimap rasterizes every black edge of the tree into a pixel grid of the minimap's own size, capped at \(256\times 256\), and then strokes the occupied columns.
-An edge shorter than a pixel still leaves a mark, the selected vista is a second colour in the same grid, and the drawing cost follows the minimap's area rather than the number of tree edges.
+An edge shorter than a pixel still leaves a mark, the selected vista is a second colour in the same grid, and the number of lines drawn is bounded by the minimap's size rather than by the number of tree edges.
+Marking the grid still visits every black edge in each frame, but that pass only sets cells and issues no draw call.
 Zooming out stops at the fit size and stays there, so a later growth of the tree zooms again and the minimap returns.
 
 \begin{figure}[t]
