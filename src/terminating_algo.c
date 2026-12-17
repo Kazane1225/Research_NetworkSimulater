@@ -35,7 +35,7 @@ static int CumulativeMultiplicities(AuxData *guesser,AuxData *guessable){ // est
         if(!child->visible)continue; // the child must be visible
         for(int j=0;j<child->observations->tot;j++){ // check if the child observed the guessable node's parent
             if(child->observations->items[j]!=parent)continue;
-            sum+=child->anonymity*child->multiplicities->items[j]; // increase sum by the number of links from the child to the guessable node's parent
+            sum+=child->guess*child->multiplicities->items[j]; // increase sum by the number of links from the child to the guessable node's parent; the guesser's children are counted, so their guesses are their known anonymities (the true anonymity is not known to the agent)
         }
     }
     return sum;
