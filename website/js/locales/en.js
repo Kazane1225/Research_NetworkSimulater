@@ -60,6 +60,42 @@ const LOCALE_EN = {
         noChange:         'No observable change \u2014 try selecting a different agent.',
     },
 
+    // Student mode: hover explanations and step details
+    explain: {
+        lvl: l => l < 0 ? 'root' : `level ${l}`,
+        leader:   'The leader is unique, so its class has anonymity 1.',
+        ratio:    (g, m1, m2, res, srcLvl) =>
+            `a(v) = ⌈ a(u) × m(v→u′) / m(u→v′) ⌉ = ⌈ ${g} × ${m1} / ${m2} ⌉ = ${res}\n` +
+            `u: the purple node (${srcLvl}), guess ${g}.\nBoth sides count the messages exchanged between the two classes, so a(u)·m(v→u′) = a(v)·m(u→v′).`,
+        copy:     g => `Non-branching node: its unique child is the same class, so it keeps the guess ${g}.`,
+        sum:      (terms, res) => `Sum of the guesses of its children: ${terms} = ${res}`,
+        guesser:  (terms, m, res, srcLvl) =>
+            `guess = ⌈ Σ a(c)·m(c→parent) / m(node→guesser) ⌉ = ⌈ (${terms}) / ${m} ⌉ = ${res}\n` +
+            `Guesser: the purple node (${srcLvl}), counted together with all its children c.`,
+        isle:     (terms, res) => `Counted inside a complete isle: sum of its children ${terms} = ${res}`,
+        final:    (terms, res) => `Final count: sum of the counted classes below ${terms} = ${res}`,
+        wrong:    a => `✗ The real anonymity is ${a}: the vista does not contain enough information yet.`,
+        countedHeavy: 'Counted: the guessed nodes in its subtree reached its guess (it became heavy).',
+        countedIsle:  'Counted as part of a complete isle.',
+        countedLeader:'Counted: the leader is unique.',
+        pending:  (w, g) => `Not confirmed yet: ${w} / ${g} guessed nodes in its subtree. It becomes counted when this reaches ${g}.`,
+        evGuess:  (l, g) => `Guess ${g} at ${l}`,
+        evGuessRatio: (l, g, src, m1, m2) => `Guess at ${l}: ⌈ ${src} × ${m1} / ${m2} ⌉ = ${g}`,
+        evGuessTerm: (l, s, m, g) => `Guess at ${l}: ⌈ ${s} / ${m} ⌉ = ${g}`,
+        evHeavy:  (l, g) => `Node at ${l} became heavy (${g} guessed below) → counted`,
+        evIsle:   (l, k) => `Complete isle rooted at ${l} counted (${k} node${k > 1 ? 's' : ''})`,
+        evLeaders:'The leader’s nodes are counted as 1',
+        more:     k => `… and ${k} more`,
+        cutNone:  'No counting cut yet: some branch has no counted node.',
+        cutWait:  (d, c, l) => `Counting cut found (pink): deepest ${d}, count ${c}. Halts at level ${d} + ${c} = ${d + c}; the vista reaches level ${l}.`,
+        cutHalt:  (d, c, l) => `Halt: deepest level ${d} + count ${c} = ${d + c} ≤ ${l}, so n = ${c} is proved.`,
+        legHalo:  'Halo: changed by the last step',
+        legSource:'Purple: used by the hovered formula',
+        legCut:   'Pink: counting cut',
+        legWeight:'w/g: guessed nodes below / guess',
+        hoverHint:'Hover a guessed node to see how its value was computed.',
+    },
+
     ui: {
         // Toolbar labels
         tbRound:     'Round',

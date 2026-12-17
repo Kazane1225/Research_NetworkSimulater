@@ -351,8 +351,40 @@ static float OutdegreeLabelPosition(AuxData *data,AuxData *parent,float labelRad
     return t;
 }
 
+// Student mode: halos behind nodes that the last step changed, that form the counting cut,
+// or that the hovered node's guess was computed from.
+static void RenderExplainHalo(WindowData *win,AuxData *data,float x,float y,float rx,float ry){
+    unsigned char m=data->explainMark;
+    if(m&EXPLAIN_MARK_CUT){
+        if(uiTheme)SetColor(191,57,139);
+        else SetColor(247,120,186);
+        DrawEllipse(win,x,y,rx*1.75f,ry*1.75f,true,0,DISCRETIZE_RENDERING);
+    }
+    if(m&(EXPLAIN_MARK_HOVER|EXPLAIN_MARK_SOURCE|EXPLAIN_MARK_GUESS|EXPLAIN_MARK_COUNTED)){
+        if(m&EXPLAIN_MARK_HOVER){ if(uiTheme)SetColor(9,105,218); else SetColor(88,166,255); }
+        else if(m&EXPLAIN_MARK_SOURCE){ if(uiTheme)SetColor(130,80,223); else SetColor(188,140,255); }
+        else if(m&EXPLAIN_MARK_COUNTED){ if(uiTheme)SetColor(26,127,55); else SetColor(126,231,135); }
+        else{ if(uiTheme)SetColor(188,76,0); else SetColor(255,166,87); }
+        DrawEllipse(win,x,y,rx*1.45f,ry*1.45f,true,0,DISCRETIZE_RENDERING);
+    }
+}
+
+static void RenderExplainEdges(WindowData *win){
+    int tot=ExplainHoverEdgeCount();
+    if(!tot)return;
+    if(uiTheme)SetColor(130,80,223);
+    else SetColor(188,140,255);
+    SetWidth(ScaledWidth(10.0f,3.0f));
+    for(int k=0;k<tot;k++){
+        AuxData *from,*to;
+        if(!ExplainHoverEdge(k,&from,&to))continue;
+        DrawLine(win,TX(from->x),TY(from->y),TX(to->x),TY(to->y),DISCRETIZE_RENDERING);
+    }
+}
+
 static void RenderHistoryTree(WindowData *win,float rx,float ry){
     FollowTreeFocus();
+    if(studentExplain)ExplainMarkNodes();
     bool nodeLabels=treeRadius>=TREE_LABEL_MIN_RADIUS;
     bool outdegreeLabels=treeRadius*BLACK_EDGE_LABEL_SIZE>=TREE_BADGE_MIN_RADIUS;
     bool multiplicityLabels=treeRadius*RED_EDGE_LABEL_SIZE>=TREE_BADGE_MIN_RADIUS;
@@ -389,6 +421,7 @@ static void RenderHistoryTree(WindowData *win,float rx,float ry){
                 }
             }
     }
+    if(studentExplain)RenderExplainEdges(win);
     PrepareRenderText();
     SetFontProperties(0.35f,0.0f,FONT_EDGE*5);
     SetFontSize(ry*1.5f);
@@ -396,6 +429,7 @@ static void RenderHistoryTree(WindowData *win,float rx,float ry){
     for(int i=aux->tot-1;i>=0;i--) // render nodes
         for(int j=0;j<GetLevel(i)->tot;j++){
             AuxData *data=GetAuxData(i,j);
+            if(studentExplain && data->explainMark)RenderExplainHalo(win,data,TX(data->x),TY(data->y),rx,ry);
             if(data->visible){
                 if(algorithm==1){
                     if(data->guess!=-1){
@@ -486,6 +520,25 @@ static void RenderHistoryTree(WindowData *win,float rx,float ry){
                     float t=RedLabelPosition(data,obs2,treeRadius*RED_EDGE_LABEL_SIZE);
                     DrawLabel(win,TX(data->x),TY(data->y),TX(obs2->x),TY(obs2->y),obs1->multiplicity,t,rx*RED_EDGE_LABEL_SIZE,ry*RED_EDGE_LABEL_SIZE,!selectedNode || data->visible,true,DISCRETIZE_RENDERING);
                 }
+            }
+    }
+    if(studentExplain && algorithm==2 && nodeLabels){ // Student mode: progress of each guess towards becoming heavy
+        PrepareRenderText();
+        SetFontProperties(0.35f,0.0f,FONT_EDGE*5);
+        SetFontSize(ry*1.5f*0.75f);
+        if(uiTheme){
+            SetFontOutlineColor(1.0f,1.0f,1.0f);
+            SetFontColor(0.737f,0.298f,0.0f,1.0f);
+        }
+        else{
+            SetFontOutlineColor(0.0f,0.0f,0.0f);
+            SetFontColor(1.0f,0.651f,0.341f,1.0f);
+        }
+        for(int i=2;i<aux->tot;i++)
+            for(int j=0;j<GetLevel(i)->tot;j++){
+                AuxData *data=GetAuxData(i,j);
+                if(!data->visible || data->guess==-1 || data->counted)continue;
+                PrintString(TX(data->x)*win1->aspect,TY(data->y)+ry*1.55f,true,"%d/%d",data->weight,data->guess);
             }
     }
     PrepareRenderLine();

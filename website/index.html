@@ -146,6 +146,7 @@
         </div>
     </div>
     <div id="algo-banner-hint" data-i18n-html="bannerHint">Select an agent or history-tree node, then press <kbd>Space</kbd> (or <strong>▶ Step</strong>) to execute one step.</div>
+    <div id="algo-banner-explain"></div>
 </div>
 
 <!-- ── Canvas wrapper ─────────────────────────────────────────────── -->
@@ -166,7 +167,14 @@
         <div class="legend-item leg-stab"        ><span class="leg-dot node-red"></span><span data-i18n="legStabRed">Incorrectly guessed</span> <span class="leg-tag" data-i18n="legTagStab">(Stabilizing)</span></div>
         <div class="legend-item leg-term"        ><span class="leg-dot node-cyan"></span><span data-i18n="legTermCyan">Top two levels (leader, final count)</span> <span class="leg-tag" data-i18n="legTagTerm">(Terminating)</span></div>
         <div class="legend-item leg-term"        ><span class="leg-dot node-orange"></span><span data-i18n="legTermOrange">Intermediate guess</span> <span class="leg-tag" data-i18n="legTagTerm">(Terminating)</span></div>
+        <div class="legend-item leg-explain"><span class="leg-dot leg-halo"></span><span id="leg-explain-halo"></span></div>
+        <div class="legend-item leg-explain"><span class="leg-dot leg-source"></span><span id="leg-explain-source"></span></div>
+        <div class="legend-item leg-explain leg-explain-term"><span class="leg-dot leg-cut"></span><span id="leg-explain-cut"></span></div>
+        <div class="legend-item leg-explain leg-explain-term"><span class="leg-wtext">w/g</span><span id="leg-explain-weight"></span></div>
     </div>
+
+    <!-- ── Student mode: how the hovered node's guess was computed ── -->
+    <div id="explain-tip" role="tooltip"></div>
 
     <!-- ── Network stats panel (Network panel, bottom-left) ── -->
     <div id="net-stats">

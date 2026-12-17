@@ -60,6 +60,42 @@ const LOCALE_JA = {
         noChange:         '変化なし — 別のエージェントを選択して試してください。',
     },
 
+    // Student mode: hover explanations and step details
+    explain: {
+        lvl: l => l < 0 ? 'ルート' : `レベル ${l}`,
+        leader:   'リーダーは唯一なので、そのクラスの anonymity は 1。',
+        ratio:    (g, m1, m2, res, srcLvl) =>
+            `a(v) = ⌈ a(u) × m(v→u′) / m(u→v′) ⌉ = ⌈ ${g} × ${m1} / ${m2} ⌉ = ${res}\n` +
+            `u: 紫のノード（${srcLvl}）、推定値 ${g}。\n両辺は2つのクラス間でやり取りされたメッセージ数を数えているので a(u)·m(v→u′) = a(v)·m(u→v′)。`,
+        copy:     g => `枝分かれしないノード：唯一の子は同じクラスなので推定値 ${g} を引き継ぐ。`,
+        sum:      (terms, res) => `子の推定値の和: ${terms} = ${res}`,
+        guesser:  (terms, m, res, srcLvl) =>
+            `推定値 = ⌈ Σ a(c)·m(c→親) / m(ノード→guesser) ⌉ = ⌈ (${terms}) / ${m} ⌉ = ${res}\n` +
+            `guesser: 紫のノード（${srcLvl}）。自身とすべての子 c が確定済み。`,
+        isle:     (terms, res) => `完全な isle の一部として確定: 子の和 ${terms} = ${res}`,
+        final:    (terms, res) => `最終カウント: 下の確定クラスの和 ${terms} = ${res}`,
+        wrong:    a => `✗ 実際の anonymity は ${a}。vista にまだ十分な情報がない。`,
+        countedHeavy: '確定: 部分木内の推定済みノード数が推定値に達した（heavy になった）。',
+        countedIsle:  '完全な isle の一部として確定。',
+        countedLeader:'確定: リーダーは唯一。',
+        pending:  (w, g) => `未確定: 部分木内の推定済みノード ${w} / ${g}。${g} に達すると確定する。`,
+        evGuess:  (l, g) => `${l} に推定値 ${g}`,
+        evGuessRatio: (l, g, src, m1, m2) => `${l} を推定: ⌈ ${src} × ${m1} / ${m2} ⌉ = ${g}`,
+        evGuessTerm: (l, s, m, g) => `${l} を推定: ⌈ ${s} / ${m} ⌉ = ${g}`,
+        evHeavy:  (l, g) => `${l} のノードが heavy に（下に推定済み ${g}）→ 確定`,
+        evIsle:   (l, k) => `${l} を根とする完全な isle を確定（${k} ノード）`,
+        evLeaders:'リーダーのノードを 1 として確定',
+        more:     k => `… ほか ${k} 件`,
+        cutNone:  'counting cut はまだない: 確定ノードを含まない枝がある。',
+        cutWait:  (d, c, l) => `counting cut あり（ピンク）: 最深レベル ${d}、カウント ${c}。レベル ${d} + ${c} = ${d + c} で停止できる。vista は現在レベル ${l} まで。`,
+        cutHalt:  (d, c, l) => `停止: 最深レベル ${d} + カウント ${c} = ${d + c} ≤ ${l} なので n = ${c} が証明された。`,
+        legHalo:  '光輪: 直前のステップで変化',
+        legSource:'紫: ホバー中の式で使用',
+        legCut:   'ピンク: counting cut',
+        legWeight:'w/g: 下の推定済みノード数 / 推定値',
+        hoverHint:'推定値の付いたノードにカーソルを当てると計算過程を表示します。',
+    },
+
     // Messages emitted by the simulator (keys are the C-side English strings)
     messages: {
         'Press H for help':                               'H キーでヘルプを表示',

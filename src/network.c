@@ -474,12 +474,14 @@ int SelectEntityXY(int x,int y){
 void CountingAlgorithm(void){
     SelectView();
     ResetAuxDataVariables();
+    if(studentExplain)ExplainBeginRun();
     if(selectedNode && selectedNode->h->level>=0)
         switch(algorithm){
             case 1: StabilizingAlgorithm(); break;
             case 2: TerminatingAlgorithm(); break;
             default: break;
         }
+    if(studentExplain)ExplainEndRun();
 }
 
 static bool LoadNetworkHelper(SDL_IOStream *stream){

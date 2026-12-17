@@ -465,3 +465,286 @@ EMSCRIPTEN_KEEPALIVE void TestSelectHistoryNode(int j){
     win1->invalid=true;
 }
 #endif
+
+/* ── Student mode explanations ─────────────────────────────────────────────
+   Everything below is used only while studentExplain is set (Student mode on).
+   The counting algorithms record why each guess was made and what the last step
+   did; the renderer and the page read those records. With Student mode off the
+   algorithms skip every recording call, and nothing here runs. */
+
+bool studentExplain=false;
+
+typedef struct{ int kind,i,j; }ExplainEvent;
+static ExplainEvent *explainEvents=NULL;
+static int explainEventTot=0,explainEventCap=0;
+static int *explainCut=NULL; // pairs (i,j)
+static int explainCutTot=0,explainCutCap=0;
+static int explainCutResult=-1,explainCutDeepest=-1,explainCutCount=0,explainCutLevel=0;
+static int hoverI=-1,hoverJ=-1;
+static int *hoverEdges=NULL; // quadruples (i,j,oi,oj): red edge from node (i,j) to node (oi,oj)
+static int hoverEdgeTot=0,hoverEdgeCap=0;
+static int explainTermCount=0;
+static int explainTerms[64]; // pairs (value, multiplicity) for the hovered node's formula
+
+static bool ValidNode(int i,int j){
+    return aux && i>=0 && i<aux->tot && j>=0 && j<GetLevel(i)->tot;
+}
+
+void ExplainBeginRun(void){
+    ExplainClearEvents();
+    explainCutTot=0;
+    explainCutResult=-1; // not evaluated
+}
+
+static void ComputeHover(AuxData *node);
+
+// After a run of the algorithm, refresh the hovered node's formula (its guess may have changed).
+void ExplainEndRun(void){
+    if(!ValidNode(hoverI,hoverJ))return;
+    AuxData *node=GetAuxData(hoverI,hoverJ);
+    if(!algorithm || !node->visible || node->guess==-1){
+        hoverI=hoverJ=-1;
+        hoverEdgeTot=0;
+        explainTermCount=0;
+        return;
+    }
+    ComputeHover(node);
+}
+
+void ExplainClearEvents(void){
+    explainEventTot=0;
+}
+
+void ExplainAddEvent(int kind,AuxData *node){
+    if(explainEventTot==explainEventCap){
+        explainEventCap=explainEventCap?explainEventCap*2:32;
+        explainEvents=realloc(explainEvents,sizeof(ExplainEvent)*explainEventCap);
+    }
+    explainEvents[explainEventTot++]=(ExplainEvent){kind,node->i,node->j};
+}
+
+void ExplainSetCut(int result,int deepest,int count,int level){
+    explainCutResult=result;
+    explainCutDeepest=deepest;
+    explainCutCount=count;
+    explainCutLevel=level;
+}
+
+void ExplainAddCutNode(AuxData *node){
+    if(explainCutTot+2>explainCutCap){
+        explainCutCap=explainCutCap?explainCutCap*2:64;
+        explainCut=realloc(explainCut,sizeof(int)*explainCutCap);
+    }
+    explainCut[explainCutTot++]=node->i;
+    explainCut[explainCutTot++]=node->j;
+}
+
+static void AddHoverEdge(AuxData *from,AuxData *to){
+    if(hoverEdgeTot+4>hoverEdgeCap){
+        hoverEdgeCap=hoverEdgeCap?hoverEdgeCap*2:32;
+        hoverEdges=realloc(hoverEdges,sizeof(int)*hoverEdgeCap);
+    }
+    hoverEdges[hoverEdgeTot++]=from->i;
+    hoverEdges[hoverEdgeTot++]=from->j;
+    hoverEdges[hoverEdgeTot++]=to->i;
+    hoverEdges[hoverEdgeTot++]=to->j;
+}
+
+int ExplainHoverEdgeCount(void){
+    return hoverEdgeTot/4;
+}
+
+bool ExplainHoverEdge(int k,AuxData **from,AuxData **to){
+    int *e=&hoverEdges[k*4];
+    if(!ValidNode(e[0],e[1]) || !ValidNode(e[2],e[3]))return false;
+    *from=GetAuxData(e[0],e[1]);
+    *to=GetAuxData(e[2],e[3]);
+    return true;
+}
+
+static void Mark(int i,int j,unsigned char bit){
+    if(ValidNode(i,j))GetAuxData(i,j)->explainMark|=bit;
+}
+
+// Called by the renderer in Student mode only: rebuild the marks of every node.
+void ExplainMarkNodes(void){
+    for(int i=0;i<aux->tot;i++){
+        Vector *v=GetLevel(i);
+        for(int j=0;j<v->tot;j++)((AuxData*)v->items[j])->explainMark=0;
+    }
+    if(algorithm && numSteps>0)
+        for(int k=0;k<explainEventTot;k++){
+            ExplainEvent *e=&explainEvents[k];
+            if(!ValidNode(e->i,e->j))continue;
+            AuxData *node=GetAuxData(e->i,e->j);
+            if(node->guess==-1)continue; // the guess was undone later in the same run
+            if(e->kind==EXPLAIN_EVENT_GUESS)node->explainMark|=EXPLAIN_MARK_GUESS;
+            else if(e->kind!=EXPLAIN_EVENT_LEADERS)node->explainMark|=EXPLAIN_MARK_COUNTED;
+        }
+    if(algorithm==2 && explainCutResult>=1)
+        for(int k=0;k<explainCutTot;k+=2)Mark(explainCut[k],explainCut[k+1],EXPLAIN_MARK_CUT);
+    if(ValidNode(hoverI,hoverJ)){
+        Mark(hoverI,hoverJ,EXPLAIN_MARK_HOVER);
+        for(int k=0;k<hoverEdgeTot;k+=4){
+            Mark(hoverEdges[k+2],hoverEdges[k+3],EXPLAIN_MARK_SOURCE);
+        }
+    }
+}
+
+// Collect the terms of the hovered node's formula and the red edges they come from.
+static void ComputeHover(AuxData *node){
+    hoverEdgeTot=0;
+    explainTermCount=0;
+    if(node->guess==-1)return;
+    if(node->why==EXPLAIN_RATIO && ValidNode(node->i,node->whyJ)){
+        // v=node, u=source; edge u'->v carries m(v,u'), edge v'->u carries m(u,v')
+        AuxData *u=GetAuxData(node->i,node->whyJ);
+        for(int k=0;k<u->children->tot;k++){
+            AuxData *c=GetAuxData(u->i+1,u->children->items[k]);
+            if(!c->visible)continue;
+            for(int l=0;l<c->observations->tot;l++)
+                if(c->observations->items[l]==node->j)AddHoverEdge(c,node);
+            break;
+        }
+        for(int k=0;k<node->children->tot;k++){
+            AuxData *c=GetAuxData(node->i+1,node->children->items[k]);
+            if(!c->visible)continue;
+            for(int l=0;l<c->observations->tot;l++)
+                if(c->observations->items[l]==u->j)AddHoverEdge(c,u);
+            break;
+        }
+        return;
+    }
+    if(node->why==EXPLAIN_COPY && node->parent!=-1){
+        AuxData *p=GetAuxData(node->i-1,node->parent);
+        AddHoverEdge(node,p); // black edge drawn as a highlight too
+        return;
+    }
+    if(node->why==EXPLAIN_SUM || node->why==EXPLAIN_ISLE || node->why==EXPLAIN_FINAL){
+        for(int k=0;k<node->children->tot && explainTermCount<32;k++){
+            AuxData *c=GetAuxData(node->i+1,node->children->items[k]);
+            if(!c->visible || c->guess==-1)continue;
+            explainTerms[explainTermCount*2]=c->guess;
+            explainTerms[explainTermCount*2+1]=1;
+            explainTermCount++;
+            AddHoverEdge(c,node);
+        }
+        return;
+    }
+    if(node->why==EXPLAIN_GUESSER && ValidNode(node->i-1,node->whyJ) && node->parent!=-1){
+        AuxData *guesser=GetAuxData(node->i-1,node->whyJ);
+        AuxData *parent=GetAuxData(node->i-1,node->parent);
+        AddHoverEdge(node,guesser);
+        // same terms as CumulativeMultiplicities in terminating_algo.c
+        for(int k=0;k<guesser->children->tot;k++){
+            AuxData *c=GetAuxData(guesser->i+1,guesser->children->items[k]);
+            if(!c->visible)continue;
+            for(int l=0;l<c->observations->tot;l++){
+                if(c->observations->items[l]!=parent->j)continue;
+                if(explainTermCount<32){
+                    explainTerms[explainTermCount*2]=c->anonymity;
+                    explainTerms[explainTermCount*2+1]=c->multiplicities->items[l];
+                    explainTermCount++;
+                }
+                AddHoverEdge(c,parent);
+            }
+        }
+    }
+}
+
+#ifdef __EMSCRIPTEN__
+EMSCRIPTEN_KEEPALIVE void SetStudentExplain(int on){
+    bool next=on?true:false;
+    if(next==studentExplain)return;
+    studentExplain=next;
+    hoverI=hoverJ=-1;
+    hoverEdgeTot=0;
+    ExplainBeginRun();
+    if(next && network && aux)CountingAlgorithm(); // record the reasons of the current state
+    if(win1)win1->invalid=true;
+}
+
+// Hover a tree node at canvas pixel (x,y); returns 1 if a node with an explanation is hovered.
+EMSCRIPTEN_KEEPALIVE int ExplainNodeAt(float x,float y){
+    if(!studentExplain || !aux || !aux->tot)return 0;
+    int si=-1,sj=-1;
+    if(x>=SeparatorX() && !TreeMinimapContains(x,y))SelectNodeXY((int)x,(int)y,&si,&sj);
+    if(si!=-1){
+        AuxData *node=GetAuxData(si,sj);
+        if(!algorithm || !node->visible || node->guess==-1)si=sj=-1;
+    }
+    if(si!=hoverI || sj!=hoverJ){
+        hoverI=si; hoverJ=sj;
+        if(si!=-1)ComputeHover(GetAuxData(si,sj));
+        else{ hoverEdgeTot=0; explainTermCount=0; }
+        if(win1)win1->invalid=true;
+    }
+    return si!=-1;
+}
+
+// Fields of the hovered node's explanation.
+EMSCRIPTEN_KEEPALIVE int GetExplainField(int k){
+    if(!ValidNode(hoverI,hoverJ))return -1;
+    AuxData *node=GetAuxData(hoverI,hoverJ);
+    AuxData *src=NULL;
+    if(node->why==EXPLAIN_RATIO && ValidNode(node->i,node->whyJ))src=GetAuxData(node->i,node->whyJ);
+    if(node->why==EXPLAIN_GUESSER && ValidNode(node->i-1,node->whyJ))src=GetAuxData(node->i-1,node->whyJ);
+    switch(k){
+        case 0: return node->i-1; // level as shown to the user (input layer = level 0)
+        case 1: return node->j;
+        case 2: return node->why;
+        case 3: return node->guess;
+        case 4: return src?src->i-1:-1;
+        case 5: return src?src->guess:-1;
+        case 6: return node->whyA;
+        case 7: return node->whyB;
+        case 8: return node->countedWhy;
+        case 9: return node->counted?1:0;
+        case 10: return node->weight;
+        case 11: return node->anonymity;
+        case 12: return explainTermCount;
+        case 13: return node->h->input==0?1:0;
+        default: return -1;
+    }
+}
+
+EMSCRIPTEN_KEEPALIVE int GetExplainTerm(int k,int which){
+    if(k<0 || k>=explainTermCount)return -1;
+    return explainTerms[k*2+(which?1:0)];
+}
+
+// Events of the last step.
+EMSCRIPTEN_KEEPALIVE int GetExplainEventCount(void){
+    return studentExplain?explainEventTot:0;
+}
+
+EMSCRIPTEN_KEEPALIVE int GetExplainEvent(int k,int field){
+    if(k<0 || k>=explainEventTot)return -1;
+    ExplainEvent *e=&explainEvents[k];
+    if(!ValidNode(e->i,e->j))return -1;
+    AuxData *node=GetAuxData(e->i,e->j);
+    switch(field){
+        case 0: return e->kind;
+        case 1: return e->i-1;
+        case 2: return node->guess;
+        case 3: return node->why;
+        case 4: return node->whyA;
+        case 5: return node->whyB;
+        case 6: return node->countedWhy;
+        case 7: return node->why==EXPLAIN_RATIO && ValidNode(node->i,node->whyJ)?GetAuxData(node->i,node->whyJ)->guess:-1;
+        default: return -1;
+    }
+}
+
+// Counting cut of the terminating algorithm: -1 not evaluated, 0 no cut, 1 cut but too early, 2 halted.
+EMSCRIPTEN_KEEPALIVE int GetExplainCut(int field){
+    switch(field){
+        case 0: return studentExplain?explainCutResult:-1;
+        case 1: return explainCutDeepest<0?-1:explainCutDeepest; // level as shown to the user
+        case 2: return explainCutCount;
+        case 3: return explainCutLevel;
+        case 4: return explainCutTot/2;
+        default: return -1;
+    }
+}
+#endif

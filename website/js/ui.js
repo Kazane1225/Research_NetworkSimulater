@@ -54,6 +54,7 @@ var Module = {
     onRuntimeInitialized: () => {
         wasmReady = true;
         if (typeof syncThemeToWasm === 'function') syncThemeToWasm();
+        if (typeof syncStudentToWasm === 'function') syncStudentToWasm();
     },
 };
 
@@ -130,6 +131,7 @@ const legTermItems = document.querySelectorAll('.leg-term');
 
 function syncLegend() {
     nodeLegend.classList.toggle('visible', algoState !== 0);
+    nodeLegend.classList.toggle('algo-stab', algoState === 1);
     legStabItems.forEach(el => el.style.display = algoState === 1 ? '' : 'none');
     legTermItems.forEach(el => el.style.display = algoState === 2 ? '' : 'none');
 }
@@ -329,10 +331,23 @@ document.getElementById('opt-caps')       .addEventListener('click', () => {
 // ── Professor / Student mode ──────────────────────────────
 const studentToggle = document.getElementById('opt-student-toggle');
 
+function isStudentMode() {
+    return document.body.classList.contains('student-mode');
+}
+
+// The simulator records the reasons behind each guess only while Student mode is on.
+function syncStudentToWasm() {
+    if (wasmHas('SetStudentExplain')) Module._SetStudentExplain(isStudentMode() ? 1 : 0);
+}
+
 function setStudentMode(enabled) {
     document.body.classList.toggle('student-mode', enabled);
     studentToggle.classList.toggle('on', enabled);
     localStorage.setItem('studentMode', enabled ? '1' : '0');
+    syncStudentToWasm();
+    // Runs during start-up too, before the tooltip code below is initialised: touch the DOM only.
+    if (!enabled) document.getElementById('explain-tip').classList.remove('visible');
+    updateCutExplanation();
 }
 
 // Restore saved mode (default: professor = off)
@@ -438,6 +453,7 @@ function updateNetStats() {
         document.getElementById('ab-classes').textContent = classes > 0 ? classes : '—';
         document.getElementById('ab-bound')  .textContent = getLocale().algoInfo[algoState].bound(n);
     }
+    updateCutExplanation();
 }
 
 setInterval(updateNetStats, 400);
@@ -845,6 +861,55 @@ function captureModuleState() {
     };
 }
 
+// Student mode: what the last step did, read from the simulator's event log.
+function buildEventLines() {
+    if (!isStudentMode() || !wasmHas('GetExplainEventCount')) return [];
+    const X = getLocale().explain;
+    const lines = [];
+    const tot = Module._GetExplainEventCount();
+    for (let k = 0; k < tot; k++) {
+        const kind = Module._GetExplainEvent(k, 0);
+        const lvl  = X.lvl(Module._GetExplainEvent(k, 1));
+        const g    = Module._GetExplainEvent(k, 2);
+        if (kind === 1 && g > 0) {
+            const why = Module._GetExplainEvent(k, 3);
+            const a = Module._GetExplainEvent(k, 4), b = Module._GetExplainEvent(k, 5);
+            if (why === EXPLAIN.RATIO) lines.push(X.evGuessRatio(lvl, g, Module._GetExplainEvent(k, 7), a, b));
+            else if (why === EXPLAIN.GUESSER) lines.push(X.evGuessTerm(lvl, a, b, g));
+            else lines.push(X.evGuess(lvl, g));
+        } else if (kind === 2) {
+            lines.push(X.evHeavy(lvl, g));
+        } else if (kind === 3) {
+            let nodes = 0;
+            for (let q = k + 1; q < tot && Module._GetExplainEvent(q, 0) === 4; q++) nodes++;
+            lines.push(X.evIsle(lvl, Math.max(nodes, 1)));
+        } else if (kind === 5 && !lines.includes(X.evLeaders)) {
+            lines.push(X.evLeaders);
+        }
+    }
+    const MAX = 5;
+    if (lines.length > MAX) return lines.slice(0, MAX).concat([X.more(lines.length - MAX)]);
+    return lines;
+}
+
+function cutExplanationText() {
+    if (!isStudentMode() || algoState !== 2 || !wasmHas('GetExplainCut')) return '';
+    const X = getLocale().explain;
+    const result = Module._GetExplainCut(0);
+    const d = Module._GetExplainCut(1), c = Module._GetExplainCut(2), l = Module._GetExplainCut(3);
+    if (result === 0) return X.cutNone;
+    if (result === 1) return X.cutWait(d, c, l);
+    if (result === 2) return X.cutHalt(d, c, l);
+    return '';
+}
+
+function updateCutExplanation() {
+    const el = document.getElementById('algo-banner-explain');
+    if (!el) return;
+    const text = cutExplanationText();
+    if (el.textContent !== text) el.textContent = text;
+}
+
 function buildCommentaryText(before, after) {
     if (!before || !after) return null;
     const C     = getLocale().commentary;
@@ -864,6 +929,9 @@ function buildCommentaryText(before, after) {
         const was = before.rootGuess > 0 ? before.rootGuess : '?';
         parts.push(C.rootGuessChanged(was, after.rootGuess, after.rootGuess === after.n));
     }
+    parts.push(...buildEventLines());
+    const cut = cutExplanationText();
+    if (cut) parts.push(cut);
     if (parts.length === 0) return C.noChange;
     return parts.join('\n');
 }
@@ -910,6 +978,123 @@ window.addEventListener('keydown', e => {
     if (guidedOpen && e.code === 'Escape') { e.stopImmediatePropagation(); closeGuided(); }
 }, true);
 
+// ── Student mode: how a guess was computed (hover a tree node) ──────────
+// Mirrors the EXPLAIN_* reasons in src/auxdata.h.
+const EXPLAIN = { LEADER: 1, RATIO: 2, COPY: 3, SUM: 4, GUESSER: 5, ISLE: 6, FINAL: 7 };
+const EXPLAIN_COUNTED = { LEADER: 1, HEAVY: 2, ISLE: 3 };
+const explainTip = document.getElementById('explain-tip');
+let explainPending = null;
+let explainShown = false;
+
+function hideExplainTip() {
+    explainTip.classList.remove('visible');
+    if (explainShown && wasmHas('ExplainNodeAt')) Module._ExplainNodeAt(-1, -1);
+    explainShown = false;
+}
+
+function ceilDivText(num, den) {
+    return Number.isInteger(num / den) ? '' : `  (${num}/${den} = ${(num / den).toFixed(2)})`;
+}
+
+function explainTermsText(withMultiplicity) {
+    const tot = Module._GetExplainField(12);
+    const terms = [];
+    for (let k = 0; k < tot; k++) {
+        const v = Module._GetExplainTerm(k, 0), m = Module._GetExplainTerm(k, 1);
+        terms.push(withMultiplicity ? `${v}\u00b7${m}` : `${v}`);
+    }
+    return terms.join(' + ') || '0';
+}
+
+function buildExplainTip() {
+    const X = getLocale().explain;
+    const F = k => Module._GetExplainField(k);
+    const level = F(0), why = F(2), guess = F(3), srcLvl = F(4), srcGuess = F(5);
+    const a = F(6), b = F(7), countedWhy = F(8), counted = F(9), weight = F(10), anonymity = F(11);
+    const head = `${X.lvl(level)} \u2192 ${guess}`;
+    let formula = '';
+    switch (why) {
+        case EXPLAIN.LEADER:  formula = X.leader; break;
+        case EXPLAIN.RATIO:   formula = X.ratio(srcGuess, a, b, guess, X.lvl(srcLvl)) + ceilDivText(srcGuess * a, b); break;
+        case EXPLAIN.COPY:    formula = X.copy(guess); break;
+        case EXPLAIN.SUM:     formula = X.sum(explainTermsText(false), guess); break;
+        case EXPLAIN.GUESSER: formula = X.guesser(explainTermsText(true), b, guess, X.lvl(srcLvl)) + ceilDivText(a, b); break;
+        case EXPLAIN.ISLE:    formula = X.isle(explainTermsText(false), guess); break;
+        case EXPLAIN.FINAL:   formula = X.final(explainTermsText(false), guess); break;
+        default: return null;
+    }
+    const notes = [];
+    if (algoState === 1 && guess !== anonymity) notes.push(`<div class="tip-bad">${escapeHtml(X.wrong(anonymity))}</div>`);
+    if (algoState === 2 && level >= 1) {
+        if (counted) {
+            if (countedWhy === EXPLAIN_COUNTED.HEAVY) notes.push(escapeHtml(X.countedHeavy));
+            else if (countedWhy === EXPLAIN_COUNTED.ISLE) notes.push(escapeHtml(X.countedIsle));
+            else if (countedWhy === EXPLAIN_COUNTED.LEADER) notes.push(escapeHtml(X.countedLeader));
+        } else {
+            notes.push(escapeHtml(X.pending(weight, guess)));
+        }
+    }
+    return `<div class="tip-head">${escapeHtml(head)}</div>` +
+           `<div class="tip-formula">${escapeHtml(formula)}</div>` +
+           notes.map(n => `<div class="tip-note">${n}</div>`).join('');
+}
+
+function escapeHtml(t) {
+    return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+function updateExplainTip(clientX, clientY) {
+    if (!isStudentMode() || algoState === 0 || !wasmHas('ExplainNodeAt')) { hideExplainTip(); return; }
+    const rect = canvas.getBoundingClientRect();
+    const x = (clientX - rect.left) * canvas.width / rect.width;
+    const y = (clientY - rect.top) * canvas.height / rect.height;
+    explainShown = true;
+    if (!Module._ExplainNodeAt(x, y)) { explainTip.classList.remove('visible'); return; }
+    const html = buildExplainTip();
+    if (!html) { explainTip.classList.remove('visible'); return; }
+    explainTip.innerHTML = html;
+    const wrap = canvasWrap.getBoundingClientRect();
+    let left = clientX - wrap.left + 16, top = clientY - wrap.top + 16;
+    const w = explainTip.offsetWidth, h = explainTip.offsetHeight;
+    if (left + w > wrap.width - 8) left = clientX - wrap.left - w - 16;
+    if (top + h > wrap.height - 8) top = clientY - wrap.top - h - 16;
+    explainTip.style.left = Math.max(8, left) + 'px';
+    explainTip.style.top  = Math.max(8, top) + 'px';
+    explainTip.classList.add('visible');
+}
+
+// Listeners do nothing unless Student mode is on, so the default page pays no cost.
+canvas.addEventListener('mousemove', e => {
+    if (!isStudentMode()) return;
+    if (e.buttons) { hideExplainTip(); return; }
+    const pos = [e.clientX, e.clientY];
+    if (explainPending) { explainPending.pos = pos; return; }
+    explainPending = { pos };
+    requestAnimationFrame(() => {
+        const p = explainPending.pos;
+        explainPending = null;
+        updateExplainTip(p[0], p[1]);
+    });
+});
+canvas.addEventListener('mouseleave', () => { if (explainShown) hideExplainTip(); });
+// A step or an edit may change the hovered node's guess: refresh the open tooltip.
+window.addEventListener('keyup', () => {
+    if (explainShown && explainTip.classList.contains('visible') && lastExplainPos) updateExplainTip(...lastExplainPos);
+});
+let lastExplainPos = null;
+canvas.addEventListener('mousemove', e => { if (isStudentMode()) lastExplainPos = [e.clientX, e.clientY]; });
+document.getElementById('btn-step').addEventListener('click', () => {
+    if (explainShown && lastExplainPos) requestAnimationFrame(() => updateExplainTip(...lastExplainPos));
+});
+
+function applyExplainLegend() {
+    const X = getLocale().explain;
+    document.getElementById('leg-explain-halo').textContent   = X.legHalo;
+    document.getElementById('leg-explain-source').textContent = X.legSource;
+    document.getElementById('leg-explain-cut').textContent    = X.legCut;
+    document.getElementById('leg-explain-weight').textContent = X.legWeight;
+}
+
 // ── DOM locale application ────────────────────────────────────────
 function applyLocaleToDOM() {
     const L = getLocale().ui;
@@ -930,6 +1115,8 @@ function applyLocaleToDOM() {
         if (L[key] !== undefined) el.setAttribute('aria-label', L[key]);
     });
     renderRoundInfo();
+    applyExplainLegend();
+    updateCutExplanation();
 }
 
 // ── Round / agent counter (called from C on every canvas redraw) ──
