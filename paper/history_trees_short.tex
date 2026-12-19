@@ -123,6 +123,11 @@ Before this project the page had two problems.
 Every edit of a link or a round rebuilt the trees from round zero, so the interface stalled past roughly two hundred rounds.
 And the window assumed the user already knew the vocabulary: nothing explained a vista, a class, or the difference between the two algorithms.
 
+\paragraph{Related work.}
+Kuhn, Lynch, and Oshman formalised computation in networks whose links an adversary may change at every round~\cite{kuhn2010}, and Casteigts et al.\ survey such time-varying graphs~\cite{casteigts2012}.
+Dynamic graph visualization mostly draws the evolving network itself~\cite{beck2017}; the simulator draws, beside the network, the history tree derived from it.
+Self-adjusting computation reruns only what a change of input affects by tracking dependencies at run time~\cite{acar2005}; our update needs no tracking, because a change in round \(t\) cannot affect levels \(0,\ldots,t\) of the history tree.
+
 \paragraph{Contributions.}
 We call the simulator before this project \emph{Original} and the implementation described here \emph{Current}; the site publishes both side by side.
 \begin{enumerate}
@@ -150,7 +155,9 @@ Middle edits still used the full rebuild.
 The definition of a history tree makes the per-agent views unnecessary.
 The next node of agent \(i\) is a function of its current node, its input, its outdegree, and the multiset of the senders' \emph{current nodes}, and those nodes are already the class representatives in \code{finalHistory}.
 There is nothing to merge: Algorithm~\ref{alg:round} writes the next level straight into the displayed tree.
-Leaders are sorted to the front of the agent array and agents are processed in that order, so the leader's node is the first node of every level, as the terminating algorithm assumes, and the same network always yields the same left-to-right order.
+Leaders are sorted to the front of the agent array and agents are processed in that order.
+A new child is appended after its existing siblings and the layout visits children in that order, so siblings appear in the order in which their first agent is processed.
+Hence the leader's node is the first node of every level, as the terminating algorithm assumes, and the left-to-right order depends only on the network, not on the edits that produced it; the random check of Section~\ref{sec:measure} compares that order as well.
 
 \begin{algorithm}[t]
 \caption{One round of the direct construction.}
@@ -176,7 +183,10 @@ One round costs
 \[
 T_r = \bigO{n + \ell_r\log \ell_r + n(n+\ell_r)},
 \]
-independent of how many rounds precede it, and the layout of a tree with \(N\) nodes and \(E\) red edges is \(\bigO{N+E}\).
+independent of how many rounds precede it.
+The first term is the counting pass that buckets the interactions by receiver, and the second the sort of each receiver's list by sender node.
+The third is the child lookup: each agent compares its merged list with at most \(n\) children of its node, at a cost of the list length plus a constant per child, and the list lengths sum to at most \(\ell_r\).
+The layout of a tree with \(N\) nodes and \(E\) red edges is \(\bigO{N+E}\).
 A middle edit therefore costs \(\bigO{\sum_{r=t}^{R-1} T_r + N + E}\), linear in \(R\) for a fixed number of agents.
 
 The first version of this construction still had two costs quadratic in \(R\) for an edit near round \(0\), both left over from earlier designs.
@@ -247,8 +257,11 @@ All text comes from English and Japanese locale tables, and a light theme accomp
 \section{Experimental Evaluation}
 \label{sec:measure}
 
-The append measurements are from the midterm report (May 2026), taken in a browser on the six-agent tutorial network with one rendered frame per append.
-The other measurements were taken in December 2026 on one Windows host (Intel Core Ultra~5~225), with every binary built by Emscripten~5.0.5 at \code{-O2}; \emph{headless} means a Node~24 harness with no drawing.
+The results come from three setups, and each comparison below stays within one of them.
+The appends of Figure~\ref{fig:segments} are from the midterm report (May 2026): the midterm builds in a browser, with one rendered frame per append; appends were not measured again on Current.
+Tables~\ref{tab:trim}--\ref{tab:prev} are \emph{headless}: a Node~24 harness with no drawing.
+Table~\ref{tab:bring} drives Microsoft Edge~159 with Playwright and includes the rendered frame.
+Both December setups ran on one Windows host (Intel Core Ultra~5~225), with every binary built by Emscripten~5.0.5 at \code{-O2}.
 
 \paragraph{Appends.}
 Growing an execution from \(1\) to \(250\) rounds took \(16.2\,\mathrm{s}\) on Original and \(1.3\,\mathrm{s}\) with the last-round update (Figure~\ref{fig:segments}).
@@ -292,8 +305,8 @@ Past round \(200\) the mean per append was \(155.9\,\mathrm{ms}\) against \(6.5\
 \paragraph{Middle edits.}
 The ring benchmark is six agents on a bidirectional ring plus one random extra link per round.
 A middle edit inserts a round at index \(1\) and replays, then deletes it and replays; a last-round edit adds and removes one link of the final round.
-Table~\ref{tab:trim} isolates the two fixes of Section~\ref{sec:direct}.
-The layout fix alone divides a middle edit by four to five, but its time still roughly quadruples, or more, when the length doubles; with both fixes it roughly doubles, as the linear bound predicts.
+Table~\ref{tab:trim} isolates the two fixes of Section~\ref{sec:direct}: the first, a single relayout, computes the drawing coordinates of the tree once per edit instead of once per discarded level, and the second removes the walk to the root on node creation.
+The single relayout alone divides a middle edit by four to five, but its time still roughly quadruples, or more, when the length doubles; with both fixes it roughly doubles, as the linear bound predicts.
 At \(4000\) rounds a middle edit takes \(7.3\,\mathrm{ms}\) against \(1.15\,\mathrm{s}\) before the fixes.
 
 \begin{table}[htbp]
@@ -303,7 +316,7 @@ At \(4000\) rounds a middle edit takes \(7.3\,\mathrm{ms}\) against \(1.15\,\mat
 \toprule
 & \multicolumn{3}{c}{Middle edit (ms)} & \multicolumn{3}{c}{Last-round edit (ms)} \\
 \cmidrule(lr){2-4}\cmidrule(l){5-7}
-Rounds & Before & Layout fix & Both fixes & Before & Layout fix & Both fixes \\
+Rounds & Before & Single relayout & Both fixes & Before & Single relayout & Both fixes \\
 \midrule
 \(1000\) & \(59.96\) & \(13.45\) & \(1.91\) & \(0.28\) & \(0.17\) & \(0.14\) \\
 \(2000\) & \(244.74\) & \(56.24\) & \(3.65\) & \(0.59\) & \(0.39\) & \(0.26\) \\
@@ -311,7 +324,7 @@ Rounds & Before & Layout fix & Both fixes & Before & Layout fix & Both fixes \\
 \(8000\) & \(6376.93\) & \(1461.71\) & \(17.79\) & \(4.88\) & \(3.30\) & \(1.60\) \\
 \bottomrule
 \end{tabular}
-\caption{Headless edits on the six-agent ring before the two fixes, with the layout fix only, and with both. Median of five runs of three repetitions.}
+\caption{Headless edits on the six-agent ring before the two fixes, with the single relayout only, and with both. Median of five runs of three repetitions.}
 \label{tab:trim}
 \end{table}
 
@@ -356,7 +369,13 @@ Stabilizing counter-example & 21 & 12 & \(3.12\,\mathrm{ms}\) & \(0.14\,\mathrm{
 \end{table}
 
 The experimental Pseudo-MT build, which splits full rebuilds across animation frames, runs the same middle-edit code and matched Current within noise.
-On \(2000\) random networks of at most \(9\) agents and \(30\) rounds, the state after each of \(79419\) incremental edits matched a rebuild from round zero.
+\paragraph{Correctness.}
+We generated \(2000\) random networks of \(1\) to \(9\) agents and \(1\) to \(30\) rounds, with outdegree awareness on and off, and applied \(20\) to \(60\) random edits to each: inserting, deleting, or clearing a round, and changing a link in one round or in every round.
+After each of the \(79419\) edits, the tree and the auxiliary tables, sibling order included, matched a rebuild from round zero.
+The check has limits.
+The rebuild it compares with is Current's own direct construction, so equivalence with the merge-based trees of Original rests on the definition of a class, not on a test.
+Adding or removing an agent, which rebuilds from the root, is not exercised.
+Longer executions are covered only by the six-agent ring, on which the three builds of Table~\ref{tab:trim} produced identical states at every length.
 
 
 \paragraph{In the browser.}
@@ -398,7 +417,7 @@ The new interface makes trees of that height navigable and explains the algorith
 Three directions remain open.
 \begin{enumerate}
 \item \emph{Drawing cost.} In the browser, drawing now dominates an edit of a long execution, so an incremental or culled drawing of the tree is the next cost to remove.
-\item \emph{Memory.} The live tree still grows with the number of rounds, and exhausting the \(256\,\mathrm{MB}\) module memory is not reported to the user.
+\item \emph{Memory.} The live tree still grows with the number of rounds. The largest execution measured in the page, the \(8000\)-round ring of about \(48000\) nodes, fits in the \(256\,\mathrm{MB}\) module memory, but exhausting it is neither reported nor handled: a failed growth of a vector stops the program without a message, and the other allocations are not checked.
 \item \emph{Worker thread.} Moving the recomputation off the main thread needs cross-origin isolation, which GitHub Pages cannot provide, although the current edit times leave little to gain.
 \end{enumerate}
 
@@ -430,6 +449,27 @@ Kazane Hamao.
 Nicola Santoro.
 \newblock \emph{Design and Analysis of Distributed Algorithms}.
 \newblock Wiley-Interscience, 2007.
+
+\bibitem{kuhn2010}
+Fabian Kuhn, Nancy Lynch, and Rotem Oshman.
+\newblock Distributed computation in dynamic networks.
+\newblock In \emph{Proceedings of the 42nd ACM Symposium on Theory of Computing (STOC 2010)}, pages 513--522.
+\newblock ACM, 2010.
+
+\bibitem{casteigts2012}
+Arnaud Casteigts, Paola Flocchini, Walter Quattrociocchi, and Nicola Santoro.
+\newblock Time-varying graphs and dynamic networks.
+\newblock \emph{International Journal of Parallel, Emergent and Distributed Systems}, 27(5):387--408, 2012.
+
+\bibitem{beck2017}
+Fabian Beck, Michael Burch, Stephan Diehl, and Daniel Weiskopf.
+\newblock A taxonomy and survey of dynamic graph visualization.
+\newblock \emph{Computer Graphics Forum}, 36(1):133--159, 2017.
+
+\bibitem{acar2005}
+Umut~A. Acar.
+\newblock \emph{Self-Adjusting Computation}.
+\newblock PhD thesis, Carnegie Mellon University, 2005.
 
 \bibitem{simulator}
 Kazane Hamao.

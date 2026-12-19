@@ -116,6 +116,14 @@ Such an edit costs time linear in the execution length.
 \item An interface that carries the definitions, compared with Original in Section~\ref{sec:ui}: a toolbar and an algorithm banner in place of hidden keys, a colour legend and network statistics, a glossary, a tour, guided lessons with step commentary, English and Japanese text, a light and a dark theme, and a minimap whose number of drawn lines is bounded by its own size rather than by the number of tree edges.
 \end{enumerate}
 
+\paragraph{Related work.}
+Kuhn, Lynch, and Oshman formalised computation in networks whose links an adversary may change at every round, for agents with unique identifiers~\cite{kuhn2010}.
+Casteigts et al.\ survey such time-varying graphs and classify them by the connectivity they guarantee over time~\cite{casteigts2012}; the \(1\)-interval connectivity assumed by the counting algorithms here is one of those classes.
+Dynamic graph visualization mostly draws the evolving network itself, as an animation or as a timeline~\cite{beck2017}.
+The simulator draws the network at one round, as such tools do, and beside it a second object, the history tree derived from the whole execution, which shows what the agents can tell apart rather than how the links change.
+Self-adjusting computation reruns only the parts of a program that a change of input affects, by recording dependencies at run time~\cite{acar2005}.
+The updates of Sections~\ref{sec:midterm} and~\ref{sec:direct} need no such recording, because the history tree has a fixed dependency structure: a change in round \(t\) cannot affect levels \(0,\ldots,t\), so the prefix is kept and the suffix replayed.
+
 \section{History Trees}
 \label{sec:model}
 
@@ -325,7 +333,9 @@ Because agents are processed in that order, the leader's node is the first child
 The terminating algorithm reads index \(0\) and treats it as the leader.
 The previous merge produced an isomorphic tree, but the sibling order depended on the order in which views happened to be merged.
 The direct construction removes that dependence.
-The same network produces the same tree, including left-to-right order, regardless of which edits produced it.
+A new child is appended after its existing siblings, and an edit frees every level below the kept one before it replays, so the children of a node always appear in the order in which their first agent is processed.
+The same network therefore produces the same tree, including left-to-right order, regardless of which edits produced it.
+The random check of Section~\ref{sec:measure} compares that order after every edit.
 
 \begin{table}[t]
 \centering
@@ -597,7 +607,7 @@ Question & Builds compared & Setting & Reported in \\
 \midrule
 Last-round appends & Incremental last-round path; Original & Browser, May & Table~\ref{tab:append}, Figure~\ref{fig:segments} \\
 Middle edits with checkpoints & Checkpoint path; Original & Browser, May--June & Text only \\
-Effect of each middle-edit fix & Before the fixes; layout trim only; both fixes & Headless, December & Table~\ref{tab:trim} \\
+Effect of each middle-edit fix & Before the fixes; single relayout only; both fixes & Headless, December & Table~\ref{tab:trim} \\
 Correctness of incremental edits & Current against a rebuild from round zero & Headless, December & Text \\
 The published builds & Original; Pseudo-MT; Current & Headless, December & Tables~\ref{tab:prev} and~\ref{tab:ring} \\
 The published builds as a visitor sees them & Original; Pseudo-MT; Current & Browser, December & Tables~\ref{tab:bsaved} and~\ref{tab:bring} \\
@@ -695,7 +705,8 @@ A short-suffix insert, whose remaining cost was the full history merge and the a
 These figures describe the withdrawn checkpoint path, not the implementation evaluated below.
 
 The two middle-edit fixes of Section~\ref{sec:direct} were timed headlessly.
-Three binaries were built from one harness: the source immediately before the fixes, the source with the layout trim only, and the source with both the layout trim and the removal of the ancestor walk.\footnote{Commits \code{2eeca3f}, \code{59bed4a} and \code{2ff2393} of the repository~\cite{simulator}.}
+The first, a single relayout, computes the drawing coordinates of the tree once per edit instead of once per discarded level; the second removes the ancestor walk on node creation.
+Three binaries were built from one harness: the source immediately before the fixes, the source with the single relayout only, and the source with both fixes.\footnote{Commits \code{2eeca3f}, \code{59bed4a} and \code{2ff2393} of the repository~\cite{simulator}.}
 The clock is \code{emscripten\_get\_now}.
 The network is six agents on a bidirectional ring, plus one extra bidirectional link per round from a fixed seed.
 A middle edit inserts a round at index \(1\), replays from that round, deletes the inserted round, and replays again.
@@ -706,7 +717,7 @@ The five middle-edit times of each cell differ by at most ten percent.
 A digest of every auxiliary field and of each agent's leaf agreed among the three binaries at every length in the table.
 An edit applied to every round costs essentially the same as a middle edit, because it also replays from round zero: with both fixes it took \(7.1\,\mathrm{ms}\) at \(4000\) rounds, against \(7.3\,\mathrm{ms}\) for the middle edit.
 
-The layout trim alone divides the middle edit by four to five, but the time still roughly quadruples, or more, when the length doubles.
+The single relayout alone divides the middle edit by four to five, but the time still roughly quadruples, or more, when the length doubles.
 The remaining quadratic cost was the \(nSR\) term of Section~\ref{sec:direct}, the ancestor walk on node creation.
 Without it the time roughly doubles when the length doubles.
 At \(4000\) rounds a middle edit takes \(7.3\,\mathrm{ms}\) against \(1.15\,\mathrm{s}\) before both fixes, a factor of about \(160\), and at \(8000\) rounds the factor is about \(360\).
@@ -720,7 +731,7 @@ On the \(2000\) random networks described below, the \(79419\) per-edit digests 
 \toprule
 & \multicolumn{3}{c}{Middle edit (ms)} & \multicolumn{3}{c}{Last-round edit (ms)} \\
 \cmidrule(lr){2-4}\cmidrule(l){5-7}
-Rounds & Before & Trim only & Both fixes & Before & Trim only & Both fixes \\
+Rounds & Before & Single relayout & Both fixes & Before & Single relayout & Both fixes \\
 \midrule
 \(1000\) & \(59.96\) & \(13.45\) & \(1.91\) & \(0.28\) & \(0.17\) & \(0.14\) \\
 \(2000\) & \(244.74\) & \(56.24\) & \(3.65\) & \(0.59\) & \(0.39\) & \(0.26\) \\
@@ -729,7 +740,7 @@ Rounds & Before & Trim only & Both fixes & Before & Trim only & Both fixes \\
 \bottomrule
 \end{tabular}
 \caption{Headless edits on a six-agent ring at three source states, December 2026.
-\emph{Before} is the source immediately before the fixes, \emph{Trim only} adds the layout trim, and \emph{Both fixes} also removes the ancestor walk.
+\emph{Before} is the source immediately before the fixes, \emph{Single relayout} lays the tree out once per edit instead of once per discarded level, and \emph{Both fixes} also removes the ancestor walk.
 A middle edit keeps the first round and replays the rest.
 A last-round edit rewrites one link of the final round and replays that round only.
 Each figure is the median of five runs of three repetitions.
@@ -737,10 +748,16 @@ No rendered frame is included, so these times are not comparable with Table~\ref
 \label{tab:trim}
 \end{table}
 
-The same harness checked correctness on \(2000\) random networks of at most \(9\) agents and at most \(30\) rounds.
+The same harness checked correctness on \(2000\) random networks of \(1\) to \(9\) agents, \(1\) to \(3\) distinct inputs, and \(1\) to \(30\) rounds, with outdegree awareness off for odd seeds and on for even ones.
+Each network received \(20\) to \(60\) random edits: inserting, deleting, or clearing a round, and adding or removing a link in one round or in every round, with the edited round biased toward round \(0\) and the last round, where the special cases are.
 Across \(79419\) edits, using the same dispatch as the page, the incremental state matched a rebuild from round zero, and it matched the source before the change.
-The digest is taken after every edit.
+The digest is taken after every edit and covers every auxiliary field, including sibling order and coordinates; red edges enter it as a multiset, since their stored order follows node addresses.
 The checks that sit beside it did not fail: level counts, parent and child indices, red-edge multiplicities, the sum of the leaf anonymities, and each agent's leaf.
+
+The check has three limits.
+First, the rebuild it compares with is Current's own direct construction, so it shows that the incremental paths agree with that construction; that the construction agrees with the merge-based trees of Original rests on the definition of Section~\ref{sec:model}, not on a test.
+Second, adding or removing an agent is not exercised, because that edit rebuilds from the root.
+Third, the random networks are small; longer executions are covered only by the six-agent ring of Table~\ref{tab:trim}, on which the digests of the three binaries agreed at every length up to \(8000\) rounds.
 
 Table~\ref{tab:prev} times one middle insert on four saved examples in the three published builds.
 Original merges the agents' views from round zero on every edit.
@@ -913,6 +930,8 @@ In the browser, drawing now dominates an edit of a long execution (Section~\ref{
 The append protocol of Table~\ref{tab:append} has also not been repeated on Current, so the browser evidence for appends is that of the midterm path.
 \item \emph{Memory.}
 Current no longer keeps a copy of every view, but the live tree and its auxiliary tables still grow with \(R\) and with the number of distinct classes, tree nodes are allocated one at a time, and exhausting the \(256\,\mathrm{MB}\) module memory is not reported to the user.
+The largest execution measured in the page, the \(8000\)-round ring of Table~\ref{tab:bring} with about \(48000\) nodes, fits in that memory, but the limit itself has not been reached in a test.
+If it is, a failed growth of a vector calls \code{exit} and stops the program without a message, and the other allocations, including those of tree nodes, are not checked.
 An arena allocator scoped to one execution would reduce allocator traffic, although it would not raise the ceiling, and an explicit check would report the limit.
 \item \emph{Worker thread.}
 A real worker thread needs cross-origin isolation, which the public page cannot set.
@@ -949,6 +968,27 @@ Nicola Santoro.
 \newblock Wiley Series on Parallel and Distributed Computing.
 \newblock Wiley-Interscience, Hoboken, NJ, 2007.
 \newblock ISBN 978-0-471-71997-7.
+
+\bibitem{kuhn2010}
+Fabian Kuhn, Nancy Lynch, and Rotem Oshman.
+\newblock Distributed computation in dynamic networks.
+\newblock In \emph{Proceedings of the 42nd ACM Symposium on Theory of Computing (STOC 2010)}, pages 513--522.
+\newblock ACM, 2010.
+
+\bibitem{casteigts2012}
+Arnaud Casteigts, Paola Flocchini, Walter Quattrociocchi, and Nicola Santoro.
+\newblock Time-varying graphs and dynamic networks.
+\newblock \emph{International Journal of Parallel, Emergent and Distributed Systems}, 27(5):387--408, 2012.
+
+\bibitem{beck2017}
+Fabian Beck, Michael Burch, Stephan Diehl, and Daniel Weiskopf.
+\newblock A taxonomy and survey of dynamic graph visualization.
+\newblock \emph{Computer Graphics Forum}, 36(1):133--159, 2017.
+
+\bibitem{acar2005}
+Umut~A. Acar.
+\newblock \emph{Self-Adjusting Computation}.
+\newblock PhD thesis, Carnegie Mellon University, 2005.
 
 \bibitem{simulator}
 Kazane Hamao.
