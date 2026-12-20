@@ -642,7 +642,7 @@ static void ComputeHover(AuxData *node){
             for(int l=0;l<c->observations->tot;l++){
                 if(c->observations->items[l]!=parent->j)continue;
                 if(explainTermCount<32){
-                    explainTerms[explainTermCount*2]=c->anonymity;
+                    explainTerms[explainTermCount*2]=c->guess; // the guesser's known anonymity, not the true one
                     explainTerms[explainTermCount*2+1]=c->multiplicities->items[l];
                     explainTermCount++;
                 }
