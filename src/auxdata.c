@@ -63,21 +63,67 @@ static int ComputeAuxDataWidth(HistoryTree *root){
 }
 
 static void ComputeAuxDataCoordinates(int i,int j,float x1,float y1,float x2,float y2){
-    AuxData *data=GetAuxData(i,j);
-    int w=data->width;
+    /* Iterative, level by level, so deep trees cannot overflow the stack (the
+       recursive version recursed once per level and crashed near 10000 rounds).
+       Pass 1, top-down: split each node's horizontal range [x1,x2] among its
+       children in proportion to their widths; leaves take the middle of their range.
+       Pass 2, bottom-up: centre each inner node between its first and last child.
+       The float operations are the same as in the recursive version, so the
+       coordinates are identical. Only the subtree rooted at (i,j) is laid out. */
+    static float *lo[2]={NULL,NULL},*hi[2]={NULL,NULL};
+    static int cap=0;
     int h=aux->tot;
-    data->y=y1+(y2-y1)*(i+0.5f)/h;
-    if(!data->children->tot)data->x=(x1+x2)*0.5f;
-    else{
-        float nx1=x1;
-        for(int k=0;k<data->children->tot;k++){
-            int c=data->children->items[k];
-            float nx2=nx1+(x2-x1)*GetAuxData(i+1,c)->width/w;
-            ComputeAuxDataCoordinates(i+1,c,nx1,y1,nx2,y2);
-            nx1=nx2;
+    for(int lev=i;lev<h;lev++){
+        int need=GetLevel(lev)->tot;
+        if(need>cap){
+            cap=need*2;
+            for(int b=0;b<2;b++){
+                lo[b]=realloc(lo[b],cap*sizeof(float));
+                hi[b]=realloc(hi[b],cap*sizeof(float));
+            }
         }
-        data->x=(GetAuxData(i+1,data->children->items[0])->x+GetAuxData(i+1,data->children->items[data->children->tot-1])->x)*0.5f;
     }
+    /* reached[lev] marks the nodes of the subtree; a level's nodes outside it keep
+       their coordinates, as with the recursive version */
+    Vector *reached=NewVector(16);
+    IntVector *first=NewVectorI(1);
+    AddVectorI(first,j);
+    AddVector(reached,first);
+    lo[0][j]=x1; hi[0][j]=x2;
+    for(int lev=i;lev<h;lev++){
+        IntVector *cur=reached->items[lev-i];
+        float *clo=lo[(lev-i)&1],*chi=hi[(lev-i)&1];
+        float *nlo=lo[(lev-i+1)&1],*nhi=hi[(lev-i+1)&1];
+        IntVector *next=NewVectorI(8);
+        for(int k=0;k<cur->tot;k++){
+            int jj=cur->items[k];
+            AuxData *data=GetAuxData(lev,jj);
+            float a=clo[jj],b=chi[jj];
+            data->y=y1+(y2-y1)*(lev+0.5f)/h;
+            if(!data->children->tot){data->x=(a+b)*0.5f;continue;}
+            int w=data->width;
+            float nx1=a;
+            for(int m=0;m<data->children->tot;m++){
+                int c=data->children->items[m];
+                float nx2=nx1+(b-a)*GetAuxData(lev+1,c)->width/w;
+                nlo[c]=nx1; nhi[c]=nx2;
+                AddVectorI(next,c);
+                nx1=nx2;
+            }
+        }
+        if(!next->tot){FreeVectorI(next);break;}
+        AddVector(reached,next);
+    }
+    for(int lev=i+reached->tot-1;lev>=i;lev--){
+        IntVector *cur=reached->items[lev-i];
+        for(int k=0;k<cur->tot;k++){
+            AuxData *data=GetAuxData(lev,cur->items[k]);
+            if(!data->children->tot)continue;
+            data->x=(GetAuxData(lev+1,data->children->items[0])->x+GetAuxData(lev+1,data->children->items[data->children->tot-1])->x)*0.5f;
+        }
+    }
+    for(int k=0;k<reached->tot;k++)FreeVectorI(reached->items[k]);
+    FreeVector(reached);
 }
 
 static void ComputeAuxDataRedEdges(void){
