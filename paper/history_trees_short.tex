@@ -1,0 +1,484 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.15cm]{geometry}
+\usepackage{microtype}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[ruled,linesnumbered,vlined]{algorithm2e}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+
+\setlist[itemize]{leftmargin=1.3em,itemsep=0.2em,topsep=0.35em}
+\setlist[enumerate]{leftmargin=1.4em,itemsep=0.2em,topsep=0.35em}
+\setlength{\parskip}{0.35em}
+\setlength{\parindent}{1.15em}
+\makeatletter
+\renewcommand{\section}{\@startsection{section}{1}{\z@}%
+  {-1.05em \@plus -0.2em \@minus -0.1em}%
+  {0.4em \@plus 0.05em}%
+  {\large\bfseries}}
+\renewcommand{\subsection}{\@startsection{subsection}{2}{\z@}%
+  {-0.85em \@plus -0.15em \@minus -0.1em}%
+  {0.25em \@plus 0.05em}%
+  {\normalsize\bfseries}}
+\makeatother
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\bigO}[1]{O(#1)}
+
+\title{\textbf{Efficient Simulation and Visualization\\ of History Trees for Dynamic Networks}}
+\author{Kazane Hamao (s1310193)\\[0.25em]
+Supervisor: Giovanni Viglietta}
+\date{15 December 2026}
+
+\begin{document}
+\maketitle
+\vspace{-1.6em}
+\begin{center}
+\small
+Bachelor's thesis, short version (draft).
+The implementation described is that of 15~December 2026.
+\end{center}
+\vspace{-0.4em}
+
+\begin{abstract}
+\noindent
+In an anonymous dynamic network, a \emph{history tree} records which agents remain indistinguishable after each round of communication, and counting the agents reduces to reading that tree.
+This work improves a web-based simulator in which a user edits such a network and watches the history tree, together with a stabilizing and a terminating counting algorithm, update after every edit.
+The original simulator rebuilt every agent's view from round zero on each edit, so editing stopped being interactive after a few hundred rounds.
+We build the tree directly, one level per round, from the classes each agent hears from, so that an edit keeps the unaffected prefix and replays only the suffix, and an edit in the middle of the timeline takes time linear in the number of rounds.
+On a six-agent network, appending rounds \(1\) through \(250\) fell from \(16.2\,\mathrm{s}\) to \(1.3\,\mathrm{s}\), and one middle edit of a \(4000\)-round execution fell from \(298\,\mathrm{s}\) to about \(8\,\mathrm{ms}\).
+We also extended the interface with a toolbar, an algorithm banner, a minimap for large trees, a Student mode with a glossary, a tour and guided lessons, and English and Japanese text.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Agents in the model of this project have no unique identifiers and communicate in synchronous rounds~\cite{santoro2007}.
+The links may change at every round, as chosen by an adversary subject to the connectivity assumption of the algorithm under study.
+The fundamental task is \emph{counting}: determining the number \(n\) of agents.
+Di~Luna and Viglietta showed that, in anonymous \(1\)-interval-connected dynamic networks with a leader, counting takes linear time: a stabilizing algorithm settles on the correct count by round \(2n-2\), and a terminating algorithm halts with a correct count by round \(3n-2\)~\cite{diluna2022}.
+
+\paragraph{History trees.}
+Both algorithms operate on the \emph{history tree}~\cite{diluna2022,viglietta2024}.
+Level \(0\) partitions the agents by input, where input \(0\) marks the leader.
+The node of an agent at level \(r+1\) is determined by its node at level \(r\), its input, optionally its outdegree in round \(r\), and the multiset of level-\(r\) nodes from which it received messages in round \(r\).
+Agents that agree on all of these occupy one node, whose \emph{anonymity} is the number of agents in that class.
+Black edges join a node to its children; red edges, labelled with a multiplicity, join a node to the previous-level nodes it heard from.
+A \emph{vista} is the part of the tree that one agent can see; selecting an agent in the simulator highlights its vista.
+Figure~\ref{fig:ring} shows the first round of the simulator's tutorial network.
+
+The stabilizing algorithm looks for a level of a vista on which every node has a single child.
+On such a level, two classes \(u\) and \(v\) that hear each other satisfy
+\begin{equation}
+\label{eq:ratio}
+m(v,u')\,\mathbf{a}(u) = m(u,v')\,\mathbf{a}(v),
+\end{equation}
+where \(u'\) and \(v'\) are the children of \(u\) and \(v\), \(m(v,u')\) is the multiplicity of the red edge from \(u'\) to \(v\), and \(\mathbf{a}\) is the anonymity.
+Both sides count the messages exchanged between the two classes, so the identity assumes bidirectional links~\cite{viglietta2024}.
+Starting from the leader's anonymity \(1\), the ratio assigns an anonymity to every class the leader reaches through such pairs.
+Its guesses may be wrong early and are overwritten, and it never halts.
+The terminating algorithm also makes tentative guesses, but it outputs a count only when the vista contains a certificate for it (a \emph{counting cut}), and then halts.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  cls/.style={draw, rounded corners=2pt, align=center, inner sep=4pt, fill=black!3},
+  blk/.style={thick}
+]
+  \node[cls] (L1) {leader, \(a=1\)\\anonymous \(\times 2\)};
+  \node[cls, right=8mm of L1] (A1) {\(\{1,5\}\), \(a=2\)\\leader \(\times 1\), anonymous \(\times 1\)};
+  \node[cls, right=8mm of A1] (B1) {\(\{2,3,4\}\), \(a=3\)\\anonymous \(\times 2\)};
+  \node[cls, above=9mm of L1] (L0) {leader\\input \(0\)};
+  \node[cls, above=9mm of $(A1.north)!0.5!(B1.north)$] (N0) {anonymous\\input \(1\), \(a=5\)};
+  \node[font=\scriptsize, anchor=east] at ($(L0.west)+(-2mm,0)$) {level \(0\)};
+  \node[font=\scriptsize, anchor=east] at ($(L1.west)+(-2mm,0)$) {level \(1\)};
+  \draw[blk] (L0) -- (L1);
+  \draw[blk] (N0) -- (A1);
+  \draw[blk] (N0) -- (B1);
+\end{tikzpicture}
+\caption{The first two levels of the history tree of the tutorial network: a bidirectional ring on a leader and five anonymous agents.
+Black edges are class succession and \(a\) is the anonymity.
+The second line of each lower node lists the red edges into level \(0\) with their multiplicities.
+Agents \(1\) and \(5\) hear the leader and one anonymous agent, so they share a node; agents \(2\), \(3\), and \(4\) hear only anonymous agents.}
+\label{fig:ring}
+\end{figure}
+
+\paragraph{The simulator.}
+The algorithms are short once the tree is in hand, but hard to follow on paper once the tree has more than a few levels.
+The simulator is a C program compiled to WebAssembly with Emscripten, drawn with SDL, and served as a web page~\cite{simulator}.
+The left panel shows the network at the current round and the right panel the history tree, and the user can step either algorithm one guess at a time.
+Before this project the page had two problems.
+Every edit of a link or a round rebuilt the trees from round zero, so the interface stalled past roughly two hundred rounds.
+And the window assumed the user already knew the vocabulary: nothing explained a vista, a class, or the difference between the two algorithms.
+
+\paragraph{Related work.}
+Kuhn, Lynch, and Oshman formalised computation in networks whose links an adversary may change at every round~\cite{kuhn2010}, and Casteigts et al.\ survey such time-varying graphs~\cite{casteigts2012}.
+Dynamic graph visualization mostly draws the evolving network itself~\cite{beck2017}; the simulator draws, beside the network, the history tree derived from it.
+Self-adjusting computation reruns only what a change of input affects by tracking dependencies at run time~\cite{acar2005}; our update needs no tracking, because a change in round \(t\) cannot affect levels \(0,\ldots,t\) of the history tree.
+
+\paragraph{Contributions.}
+We call the simulator before this project \emph{Original} and the implementation described here \emph{Current}; the site publishes both side by side.
+\begin{enumerate}
+\item A last-round update that replays one round and extends the displayed tree by one level, so that an append no longer replays the execution from round zero (Section~\ref{sec:direct}).
+\item A direct construction of the displayed history tree, in which inserting, deleting, or rewriting a round anywhere keeps the prefix and resimulates the suffix, in time linear in the execution length (Section~\ref{sec:direct}).
+\item An interface that makes the algorithms and large trees legible and teaches the definitions inside the tool (Section~\ref{sec:ui}).
+\item An evaluation against Original, headless and in the browser (Section~\ref{sec:measure}).
+\end{enumerate}
+
+\section{Incremental Recomputation}
+\label{sec:direct}
+
+\paragraph{Cost of the original rebuild.}
+The page keeps three pieces of state: the network, the history tree \code{finalHistory}, and auxiliary tables that mirror the tree for drawing and for the algorithms (layout, red-edge indices, anonymities, guesses).
+Original simulated the model literally: each agent owned a view, merged the views it received at every round, and the \(n\) final views were merged into \code{finalHistory}.
+A merge walks a view of \(r\) levels, and every edit replayed all rounds from zero, so an append became slower as the execution grew.
+In addition, the layout used a recursion as deep as the number of rounds, which overflowed the \(64\,\mathrm{KB}\) WebAssembly stack near \(1993\) rounds; it is now an iterative two-phase walk.
+
+\paragraph{Last-round update.}
+Most edits touch the last round.
+The midterm design~\cite{midterm} restored a per-agent snapshot taken before the last round, replayed that round alone, and extended the displayed tree by one level: each receiver looks up, among the children of its current node, one with the same input, outdegree, and sorted list of (sender node, multiplicity), and creates it otherwise.
+Middle edits still used the full rebuild.
+
+\paragraph{Direct construction.}
+The definition of a history tree makes the per-agent views unnecessary.
+The next node of agent \(i\) is a function of its current node, its input, its outdegree, and the multiset of the senders' \emph{current nodes}, and those nodes are already the class representatives in \code{finalHistory}.
+There is nothing to merge: Algorithm~\ref{alg:round} writes the next level straight into the displayed tree.
+Leaders are sorted to the front of the agent array and agents are processed in that order.
+A new child is appended after its existing siblings and the layout visits children in that order, so siblings appear in the order in which their first agent is processed.
+Hence the leader's node is the first node of every level, as the terminating algorithm assumes, and the left-to-right order depends only on the network, not on the edits that produced it; the random check of Section~\ref{sec:measure} compares that order as well.
+
+\begin{algorithm}[t]
+\caption{One round of the direct construction.}
+\label{alg:round}
+\KwIn{round \(r\); \(\mathit{leaf}[0..n)\), the node of each agent at level \(r\)}
+\KwOut{\(\mathit{leaf}[i]\) advanced to level \(r+1\)}
+Bucket the interactions of round \(r\) by receiver, and add multiplicities that share a sender node\;
+\For{each agent \(i\) in entity order}{
+  Let \(M_i\) be its merged list of \((\mathit{leaf}[\mathit{sender}], \mathit{multiplicity})\), and \(d\) its outdegree (\(-1\) if unaware)\;
+  \If{\(\mathit{leaf}[i]\) has a child with input of \(i\), outdegree \(d\), and observation list \(M_i\)}{
+    \(\mathit{leaf}[i] \leftarrow\) that child\;
+  }
+  \Else{
+    \(\mathit{leaf}[i] \leftarrow\) a new such child, with a red edge for each entry of \(M_i\)\;
+  }
+}
+\end{algorithm}
+
+An edit at round \(t\) walks each agent's leaf back to level \(t\), frees the deeper levels, runs Algorithm~\ref{alg:round} on rounds \(t,\ldots,R-1\), and lays the tree out once.
+A last-round edit is the case \(t=R-1\), with the layout extended by one level; adding or removing an agent rebuilds from the root.
+Let \(\ell_r\) be the number of links in round \(r\), counting a link once whatever its multiplicity, so that \(\ell_r \le n^2\).
+One round costs
+\[
+T_r = \bigO{n + \ell_r\log \ell_r + n(n+\ell_r)},
+\]
+independent of how many rounds precede it.
+The first term is the counting pass that buckets the interactions by receiver, and the second the sort of each receiver's list by sender node.
+The third is the child lookup: each agent compares its merged list with at most \(n\) children of its node, at a cost of the list length plus a constant per child, and the list lengths sum to at most \(\ell_r\).
+The layout of a tree with \(N\) nodes and \(E\) red edges is \(\bigO{N+E}\).
+A middle edit therefore costs \(\bigO{\sum_{r=t}^{R-1} T_r + N + E}\), linear in \(R\) for a fixed number of agents.
+
+The first version of this construction still had two costs quadratic in \(R\) for an edit near round \(0\), both left over from earlier designs.
+First, dropping one level recomputed the layout of the whole tree, which deleting the last round needs, since the shortened tree is drawn at once; but a middle edit dropped each of the \(S=R-t\) discarded levels this way, \(\bigO{S\cdot N}\) in total, only for the layout to be rebuilt again at the end.
+Current only frees the level and leaves the layout to the single final pass.
+Second, node creation walked from the new node to the root to maintain the newest round in each subtree, a field read only by the withdrawn checkpoint path of the midterm; the replay recreates up to \(nS\) nodes, so the walk added \(\bigO{nSR}\).
+Current deletes the walk and the field.
+
+\section{User Interface}
+\label{sec:ui}
+
+\newcommand{\uishot}[1]{\includegraphics[width=\linewidth]{figures/ui_#1.png}}
+
+\begin{figure}[htbp]
+\centering
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{prev_algo}\\[-0.2em]{\small (a) Original}\end{minipage}\hfill
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{cur_algo}\\[-0.2em]{\small (b) Current}\end{minipage}
+\caption{The nine-agent network \texttt{DefaultNetwork2} with one agent selected and the stabilizing algorithm after two steps.
+Original shows the algorithm only through node colours and a status line; Current adds the toolbar, the algorithm banner, the network statistics, and the colour legend.}
+\label{fig:ui-main}
+\end{figure}
+
+In Original the whole page is the SDL canvas and every command is a key: Tab cycles the algorithm and Space steps it, but nothing on the screen names the active algorithm, explains the node colours, or defines the terms (Figure~\ref{fig:ui-main}a).
+The redesign of Current follows three ideas.
+
+\paragraph{One path into the simulation.}
+Current moves every command into an HTML toolbar grouped by task (Figure~\ref{fig:ui-main}b).
+A button does not call the simulator: it dispatches the key event of its shortcut, so the original keys keep working and the C event handler stays the only path that changes the state.
+Buttons that move between rounds repeat while held, and each repetition waits until the round has changed and its frame has been drawn, so a slow redraw cannot queue a burst of rounds.
+
+\paragraph{Making the algorithm state visible.}
+When an algorithm is active, a banner names it and shows live values that the tree alone does not: the number of uniquely identified agents, the number of distinguishable classes, and the round by which the algorithm is guaranteed to stabilize or terminate for the current \(n\).
+A legend names the node colours of the active algorithm, such as green for a correct guess and red for a wrong stabilizing guess.
+
+\begin{figure}[htbp]
+\centering
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{prev_tall}\\[-0.2em]{\small (a) Original}\end{minipage}\hfill
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{cur_tall}\\[-0.2em]{\small (b) Current}\end{minipage}
+\caption{A six-agent ring of \(60\) rounds.
+Original compresses all levels into the panel; Current shows the tree at a readable size with a minimap at the top left of the tree panel.}
+\label{fig:ui-tall}
+\end{figure}
+
+\paragraph{Readable large trees.}
+Original always scales the tree to fit its panel, so a long execution becomes an unreadable band (Figure~\ref{fig:ui-tall}a).
+Current keeps a readable size, adds panning and zooming, and shows a minimap whose viewport rectangle can be dragged (Figure~\ref{fig:ui-tall}b).
+Drawing every edge of a tall tree as a line in a small minimap would issue one draw call per edge, while dropping sub-pixel edges would hide the structure.
+The minimap instead marks the black edges in a grid of at most \(256\times 256\) cells and strokes only the occupied cells, so an edge shorter than a pixel still leaves a mark and the number of lines drawn is bounded by the minimap's size rather than by the number of tree edges.
+
+\begin{figure}[htbp]
+\centering
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{stu_tour}\\[-0.2em]{\small (a) Tour, card 4 of 8}\end{minipage}\hfill
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{stu_glossary}\\[-0.2em]{\small (b) Glossary}\end{minipage}\\[0.6em]
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{stu_learn_step}\\[-0.2em]{\small (c) Learn, after the step that settles the count}\end{minipage}\hfill
+\begin{minipage}[t]{0.495\linewidth}\centering\uishot{cur_ja_light}\\[-0.2em]{\small (d) Japanese text and the light theme}\end{minipage}
+\caption{Student mode and the page settings of Current.
+In (c) the root of the leader's vista shows \(6\), and the commentary line reports the change of the root guess.}
+\label{fig:ui-student}
+\end{figure}
+
+\paragraph{Learning inside the tool.}
+An optional Student mode layers the explanation (Figure~\ref{fig:ui-student}): a glossary ties each term, such as vista or distinguishable class, to what the user sees; a tour outlines each part of the page in turn; and the Learn panel runs one guided lesson per algorithm on the tutorial network.
+A lesson step that asks for an action waits until the simulator reports that the action was done, rather than until the user presses Next.
+After every algorithm step, the page compares the state before and after and states the change in one line, for instance how many more agents are identified and how the guess at the root moved (Figure~\ref{fig:ui-student}c).
+The two lessons are written to contrast the algorithms: stabilizing guesses may be wrong and settle without a signal, whereas the terminating algorithm commits only after a certificate and then halts.
+All text comes from English and Japanese locale tables, and a light theme accompanies the default dark one (Figure~\ref{fig:ui-student}d).
+
+\section{Experimental Evaluation}
+\label{sec:measure}
+
+The results come from three setups, and each comparison below stays within one of them.
+The appends of Figure~\ref{fig:segments} are from the midterm report (May 2026): the midterm builds in a browser, with one rendered frame per append; appends were not measured again on Current.
+Tables~\ref{tab:trim}--\ref{tab:prev} are \emph{headless}: a Node~24 harness with no drawing.
+Table~\ref{tab:bring} drives Microsoft Edge~159 with Playwright and includes the rendered frame.
+Both December setups ran on one Windows host (Intel Core Ultra~5~225), with every binary built by Emscripten~5.0.5 at \code{-O2}.
+
+\paragraph{Appends.}
+Growing an execution from \(1\) to \(250\) rounds took \(16.2\,\mathrm{s}\) on Original and \(1.3\,\mathrm{s}\) with the last-round update (Figure~\ref{fig:segments}).
+Past round \(200\) the mean per append was \(155.9\,\mathrm{ms}\) against \(6.5\,\mathrm{ms}\), a factor of about \(24\), and with the last-round update a single append still took only about \(224\,\mathrm{ms}\) at \(5000\) rounds.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.80\linewidth,
+  height=5.2cm,
+  xlabel={Round at the end of the block},
+  ylabel={Time for 25 appends (ms)},
+  xmin=15, xmax=260,
+  ymin=0, ymax=4700,
+  xtick={25,50,75,100,125,150,175,200,225,250},
+  x tick label style={font=\scriptsize},
+  y tick label style={font=\scriptsize},
+  label style={font=\small},
+  legend style={font=\small, at={(0.03,0.97)}, anchor=north west},
+  tick align=outside,
+  grid=both,
+  grid style={black!12},
+]
+\addplot[mark=*, thick] coordinates {
+  (25,100.3) (50,104.4) (75,104.3) (100,104.4) (125,104.4)
+  (150,109.0) (175,121.2) (200,141.2) (225,162.0) (250,164.2)
+};
+\addlegendentry{Last-round update}
+\addplot[mark=square*, thick, dashed] coordinates {
+  (25,100.3) (50,134.6) (75,326.9) (100,603.3) (125,974.1)
+  (150,1445.8) (175,2027.9) (200,2677.3) (225,3473.9) (250,4319.3)
+};
+\addlegendentry{Original}
+\end{axis}
+\end{tikzpicture}
+\caption{Time per twenty-five appends on the six-agent tutorial network, in a browser, May 2026.}
+\label{fig:segments}
+\end{figure}
+
+\paragraph{Middle edits.}
+The ring benchmark is six agents on a bidirectional ring plus one random extra link per round.
+A middle edit inserts a round at index \(1\) and replays, then deletes it and replays; a last-round edit adds and removes one link of the final round.
+Table~\ref{tab:trim} isolates the two fixes of Section~\ref{sec:direct}: the first, a single relayout, computes the drawing coordinates of the tree once per edit instead of once per discarded level, and the second removes the walk to the root on node creation.
+The single relayout alone divides a middle edit by four to five, but its time still roughly quadruples, or more, when the length doubles; with both fixes it roughly doubles, as the linear bound predicts.
+At \(4000\) rounds a middle edit takes \(7.3\,\mathrm{ms}\) against \(1.15\,\mathrm{s}\) before the fixes.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+& \multicolumn{3}{c}{Middle edit (ms)} & \multicolumn{3}{c}{Last-round edit (ms)} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Rounds & Before & Single relayout & Both fixes & Before & Single relayout & Both fixes \\
+\midrule
+\(1000\) & \(59.96\) & \(13.45\) & \(1.91\) & \(0.28\) & \(0.17\) & \(0.14\) \\
+\(2000\) & \(244.74\) & \(56.24\) & \(3.65\) & \(0.59\) & \(0.39\) & \(0.26\) \\
+\(4000\) & \(1151.86\) & \(225.52\) & \(7.29\) & \(1.70\) & \(0.97\) & \(0.67\) \\
+\(8000\) & \(6376.93\) & \(1461.71\) & \(17.79\) & \(4.88\) & \(3.30\) & \(1.60\) \\
+\bottomrule
+\end{tabular}
+\caption{Headless edits on the six-agent ring before the two fixes, with the single relayout only, and with both. Median of five runs of three repetitions.}
+\label{tab:trim}
+\end{table}
+
+Table~\ref{tab:ring} compares Current with Original on the same ring.
+Original has no incremental path, so each of its edits replays every round: at \(4000\) rounds one edit takes \(298\,\mathrm{s}\), against \(8.26\,\mathrm{ms}\) in Current, a factor of about \(36000\).
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{Middle edit} & \multicolumn{2}{c}{Last-round edit} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Rounds & Original & Current & Original & Current \\
+\midrule
+\(1000\) & \(9.45\,\mathrm{s}\) & \(1.96\,\mathrm{ms}\) & \(9.00\,\mathrm{s}\) & \(0.14\,\mathrm{ms}\) \\
+\(2000\) & \(52.6\,\mathrm{s}\) & \(3.81\,\mathrm{ms}\) & \(54.1\,\mathrm{s}\) & \(0.27\,\mathrm{ms}\) \\
+\(4000\) & \(298\,\mathrm{s}\) & \(8.26\,\mathrm{ms}\) & \(301\,\mathrm{s}\) & \(0.64\,\mathrm{ms}\) \\
+\(8000\) & --- & \(21.0\,\mathrm{ms}\) & --- & \(2.30\,\mathrm{ms}\) \\
+\bottomrule
+\end{tabular}
+\caption{Original and Current on the six-agent ring, headless. Original was not run at \(8000\) rounds.}
+\label{tab:ring}
+\end{table}
+
+Table~\ref{tab:prev} times one middle insert, the toolbar action at round \(R/2\), on four saved example networks; on the largest, the \(36\)-agent static network NORRIS~03, it falls from \(55.9\,\mathrm{ms}\) to \(0.38\,\mathrm{ms}\), a factor of about \(150\).
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Example & Agents & Rounds & Original & Current \\
+\midrule
+Regular static & 10 & 10 & \(0.48\,\mathrm{ms}\) & \(0.02\,\mathrm{ms}\) \\
+NORRIS~03, static & 36 & 36 & \(55.94\,\mathrm{ms}\) & \(0.38\,\mathrm{ms}\) \\
+Terminating worst case & 10 & 27 & \(6.17\,\mathrm{ms}\) & \(0.14\,\mathrm{ms}\) \\
+Stabilizing counter-example & 21 & 12 & \(3.12\,\mathrm{ms}\) & \(0.14\,\mathrm{ms}\) \\
+\bottomrule
+\end{tabular}
+\caption{One middle insert on four saved networks, headless. Median of five runs of three repetitions.}
+\label{tab:prev}
+\end{table}
+
+The experimental Pseudo-MT build, which splits full rebuilds across animation frames, runs the same middle-edit code and matched Current within noise.
+\paragraph{Correctness.}
+We generated \(2000\) random networks of \(1\) to \(9\) agents and \(1\) to \(30\) rounds, with outdegree awareness on and off, and applied \(20\) to \(60\) random edits to each: inserting, deleting, or clearing a round, and changing a link in one round or in every round.
+After each of the \(79419\) edits, the tree and the auxiliary tables, sibling order included, matched a rebuild from round zero.
+The check has limits.
+The rebuild it compares with is Current's own direct construction, so equivalence with the merge-based trees of Original rests on the definition of a class, not on a test.
+Adding or removing an agent, which rebuilds from the root, is not exercised.
+Longer executions are covered only by the six-agent ring, on which the three builds of Table~\ref{tab:trim} produced identical states at every length.
+
+
+\paragraph{In the browser.}
+We repeated the ring protocol on the published pages in Microsoft Edge driven by Playwright, timing each edit until the frame showing its result was presented.
+A last-round edit is a mouse drag between two agents, as a user draws it.
+Table~\ref{tab:bring} gives the results.
+Original needed \(7.5\,\mathrm{s}\) for one middle edit at \(1000\) rounds and \(42\,\mathrm{s}\) at \(2000\), and did not even load the \(4000\)-round ring within \(120\,\mathrm{s}\).
+Current needed \(24\,\mathrm{ms}\) at \(1000\) rounds and \(201\,\mathrm{ms}\) at \(8000\), of which only \(2.5\) and \(21\,\mathrm{ms}\) were spent in the edit itself; the rest is drawing a tree of about \(6000\) nodes per \(1000\) rounds.
+For the same reason a last-round edit costs nearly as much as a middle edit.
+On the four saved networks every insert of Current finished within two frames.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{Middle edit} & \multicolumn{2}{c}{Last-round edit} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Rounds & Original & Current & Original & Current \\
+\midrule
+\(1000\) & \(7461\ (7447)\) & \(23.9\ (2.5)\) & \(7489\) & \(23.3\) \\
+\(2000\) & \(42111\ (42081)\) & \(49.7\ (5.0)\) & \(42127\) & \(44.9\) \\
+\(4000\) & TO & \(99.0\ (9.5)\) & TO & \(89.4\) \\
+\(8000\) & TO & \(201.3\ (21.3)\) & TO & \(179.2\) \\
+\bottomrule
+\end{tabular}
+\caption{The ring protocol in the browser, in milliseconds, until the frame showing the result is presented; in parentheses, the time inside the edit call.
+Mean of six edits.
+TO: Original did not load the network within \(120\,\mathrm{s}\).}
+\label{tab:bring}
+\end{table}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+The simulator keeps a history tree aligned with a network the user is editing, and makes the counting algorithms legible on that tree.
+Building the tree directly from the definition of a class lets an edit keep the unaffected prefix, and removing two hidden quadratic costs makes a middle edit linear in the execution length, which turns edits that took minutes in Original into edits that take milliseconds.
+The new interface makes trees of that height navigable and explains the algorithms to newcomers.
+Three directions remain open.
+\begin{enumerate}
+\item \emph{Drawing cost.} In the browser, drawing now dominates an edit of a long execution, so an incremental or culled drawing of the tree is the next cost to remove.
+\item \emph{Memory.} The live tree still grows with the number of rounds. The largest execution measured in the page, the \(8000\)-round ring of about \(48000\) nodes, fits in the \(256\,\mathrm{MB}\) module memory, but exhausting it is neither reported nor handled: a failed growth of a vector stops the program without a message, and the other allocations are not checked.
+\item \emph{Worker thread.} Moving the recomputation off the main thread needs cross-origin isolation, which GitHub Pages cannot provide, although the current edit times leave little to gain.
+\end{enumerate}
+
+{\small
+\setlength{\itemsep}{0pt}
+\begin{thebibliography}{9}
+\setlength{\itemsep}{0.1em}
+
+\bibitem{diluna2022}
+Giuseppe~A. Di~Luna and Giovanni Viglietta.
+\newblock Computing in anonymous dynamic networks is linear.
+\newblock In \emph{Proceedings of the 63rd Annual IEEE Symposium on Foundations of Computer Science (FOCS 2022)}, pages 1122--1133.
+\newblock IEEE, 2022.
+\newblock \href{https://doi.org/10.1109/FOCS54457.2022.00108}{doi:10.1109/FOCS54457.2022.00108}.
+
+\bibitem{viglietta2024}
+Giovanni Viglietta.
+\newblock History trees and their applications.
+\newblock In \emph{Structural Information and Communication Complexity (SIROCCO 2024)}, volume 14662 of \emph{Lecture Notes in Computer Science}, pages 3--23.
+\newblock Springer, 2024.
+\newblock \href{https://doi.org/10.1007/978-3-031-60603-8_1}{doi:10.1007/978-3-031-60603-8\_1}.
+
+\bibitem{midterm}
+Kazane Hamao.
+\newblock Efficient simulation and visualization of history trees for dynamic networks.
+\newblock Midterm poster, supervised by Giovanni Viglietta, 2026.
+
+\bibitem{santoro2007}
+Nicola Santoro.
+\newblock \emph{Design and Analysis of Distributed Algorithms}.
+\newblock Wiley-Interscience, 2007.
+
+\bibitem{kuhn2010}
+Fabian Kuhn, Nancy Lynch, and Rotem Oshman.
+\newblock Distributed computation in dynamic networks.
+\newblock In \emph{Proceedings of the 42nd ACM Symposium on Theory of Computing (STOC 2010)}, pages 513--522.
+\newblock ACM, 2010.
+
+\bibitem{casteigts2012}
+Arnaud Casteigts, Paola Flocchini, Walter Quattrociocchi, and Nicola Santoro.
+\newblock Time-varying graphs and dynamic networks.
+\newblock \emph{International Journal of Parallel, Emergent and Distributed Systems}, 27(5):387--408, 2012.
+
+\bibitem{beck2017}
+Fabian Beck, Michael Burch, Stephan Diehl, and Daniel Weiskopf.
+\newblock A taxonomy and survey of dynamic graph visualization.
+\newblock \emph{Computer Graphics Forum}, 36(1):133--159, 2017.
+
+\bibitem{acar2005}
+Umut~A. Acar.
+\newblock \emph{Self-Adjusting Computation}.
+\newblock PhD thesis, Carnegie Mellon University, 2005.
+
+\bibitem{simulator}
+Kazane Hamao.
+\newblock Anonymous dynamic network simulator.
+\newblock \url{https://kazane1225.github.io/Research_NetworkSimulater}.
+\newblock Source code: \url{https://github.com/Kazane1225/Research_NetworkSimulater}.
+\newblock Accessed 15~December 2026.
+
+\end{thebibliography}
+}
+
+\end{document}
