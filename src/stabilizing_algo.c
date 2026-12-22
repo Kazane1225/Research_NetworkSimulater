@@ -42,6 +42,10 @@ bool StabilizingAlgorithm(void){ // stabilizes on correct output by round 2n-2
         Queue *q=NewQueue();
         AuxData *leaderNode=GetAuxData(i,leader);
         leaderNode->guess=GetAuxData(leaderNode->i+1,leaderNode->children->items[0])->guess=1; // the leader is unique; its node's anonymity is 1
+        if(studentExplain){
+            leaderNode->why=EXPLAIN_LEADER;
+            GetAuxData(leaderNode->i+1,leaderNode->children->items[0])->why=EXPLAIN_LEADER;
+        }
         AppendQueue(q,leaderNode); // put leader's node in the queue
         int guessed=1; // number of guessed nodes
         while(!IsQueueEmpty(q)){
@@ -49,6 +53,7 @@ bool StabilizingAlgorithm(void){ // stabilizes on correct output by round 2n-2
                 FreeQueue(q);
                 return false;
             }
+            if(studentExplain)ExplainClearEvents(); // keep only the events of the last step
             AuxData *node1=PopQueue(q); // get next (non-branching) node from the queue
             AuxData *child1=GetFirstChild(node1); // get node1's unique visible child
             for(int j=0;j<child1->observations->tot;j++){
@@ -62,10 +67,18 @@ bool StabilizingAlgorithm(void){ // stabilizes on correct output by round 2n-2
                     if(obs2!=node1->j)continue; // the observed node is not node1; skip it
                     mult2=child2->multiplicities->items[k]; // get multiplicity of child2's observation
                 }
-                if(!mult2)continue; // node1 and node2 do not form an exposed pair; skip node2
+                if(!mult2)continue; // no mutual red-edge observation at matching multiplicity; skip node2
                 int mult1=child1->multiplicities->items[j]; // get multiplicity of child1's observation
                 int guess=(node1->guess*mult1-1)/mult2+1; // guess node2's anonymity (make sure the guess is positive)
                 node2->guess=child2->guess=guess; // assign guess to node2 and its child
+                if(studentExplain){
+                    node2->why=EXPLAIN_RATIO;
+                    node2->whyJ=node1->j;
+                    node2->whyA=mult1;
+                    node2->whyB=mult2;
+                    child2->why=EXPLAIN_COPY;
+                    ExplainAddEvent(EXPLAIN_EVENT_GUESS,node2);
+                }
                 AppendQueue(q,node2); // add node2 to the queue
                 guessed++;
             }
@@ -89,6 +102,7 @@ bool StabilizingAlgorithm(void){ // stabilizes on correct output by round 2n-2
             AuxData *node=GetAuxData(i,j);
             if(!node->visible)continue;
             node->guess=0;
+            if(studentExplain)node->why=EXPLAIN_SUM;
             for(int k=0;k<node->children->tot;k++){
                 int c=node->children->items[k];
                 AuxData *child=GetAuxData(i+1,c);

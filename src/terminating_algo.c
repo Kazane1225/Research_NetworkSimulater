@@ -35,7 +35,7 @@ static int CumulativeMultiplicities(AuxData *guesser,AuxData *guessable){ // est
         if(!child->visible)continue; // the child must be visible
         for(int j=0;j<child->observations->tot;j++){ // check if the child observed the guessable node's parent
             if(child->observations->items[j]!=parent)continue;
-            sum+=child->anonymity*child->multiplicities->items[j]; // increase sum by the number of links from the child to the guessable node's parent
+            sum+=child->guess*child->multiplicities->items[j]; // increase sum by the number of links from the child to the guessable node's parent; the guesser's children are counted, so their guesses are their known anonymities (the true anonymity is not known to the agent)
         }
     }
     return sum;
@@ -49,6 +49,10 @@ static AuxData *MarkCounted(AuxData *node){ // return the nearest counted ancest
     }
     else node->guesser=true; // leaders are guessers
     node->counted=true; // mark node as counted
+    if(studentExplain){
+        node->countedWhy=node->h->input?EXPLAIN_COUNTED_HEAVY:EXPLAIN_COUNTED_LEADER;
+        if(node->h->input)ExplainAddEvent(EXPLAIN_EVENT_HEAVY,node);
+    }
     node->weight=0;
     int delta=node->guess-node->cumulativeAnonymity; // variation of cumulative anonymity to be propagated to ancestors
     while(node->i>0){ // scan the black path from the counted node to the root
@@ -67,6 +71,11 @@ static int CountIsleHelper(AuxData *node){ // return the number of guessed nodes
     }
     node->guess=node->cumulativeAnonymity; // the node's anonymity is the sum of its (visible) children's anonymities
     node->counted=true; // mark node as counted
+    if(studentExplain){
+        node->why=EXPLAIN_ISLE;
+        node->countedWhy=EXPLAIN_COUNTED_ISLE;
+        ExplainAddEvent(EXPLAIN_EVENT_ISLE_NODE,node);
+    }
     node->weight=0;
     node->guesser=true; // the node is now a guesser
     for(int i=0;i<node->children->tot;i++){
@@ -77,6 +86,7 @@ static int CountIsleHelper(AuxData *node){ // return the number of guessed nodes
 }
 
 static void CountIsle(AuxData *node){ // count all the internal nodes of a complete isle given its root
+    if(studentExplain)ExplainAddEvent(EXPLAIN_EVENT_ISLE_ROOT,node);
     int weightLoss=CountIsleHelper(node); // mark all internal nodes as counted and get the weight loss
     while(node->i>0){ // scan the black path from the isle's root to the history tree's root
         node=GetAuxData(node->i-1,node->parent);
@@ -97,12 +107,23 @@ static int CountingCut(AuxData *node){ // return the deepest level in a cut for 
     return deepest;
 }
 
+static void CollectCountingCut(AuxData *node){ // Student mode only: record the counted nodes that form the cut found by CountingCut
+    if(node->counted){ ExplainAddCutNode(node); return; }
+    for(int i=0;i<node->children->tot;i++){
+        AuxData *child=GetAuxData(node->i+1,node->children->items[i]);
+        if(child->visible)CollectCountingCut(child);
+    }
+}
+
 static bool LastAlgorithmStep(void){
-    if(numSteps==-1 || ++countSteps<numSteps)return false;
+    if(numSteps==-1 || ++countSteps<numSteps){
+        if(studentExplain)ExplainClearEvents(); // keep only the events of the last step
+        return false;
+    }
     return true;
 }
 
-bool TerminatingAlgorithm(void){ // terminates with correct output by round 3n-3
+bool TerminatingAlgorithm(void){ // terminates with correct output by round 3n-2
     if(numSteps==0)return false;
     countSteps=0;
     int numLevels; // number of levels containing a visible leader node
@@ -110,13 +131,17 @@ bool TerminatingAlgorithm(void){ // terminates with correct output by round 3n-3
         AuxData *first=GetAuxData(numLevels,0); // assuming the leader's node is always the first in each level
         if(!first->visible || first->h->input)break; // stop when a level does not contain a visible leader node
         first->guess=1; // the leader is unique; its node's anonymity is 1
+        if(studentExplain){
+            first->why=EXPLAIN_LEADER;
+            ExplainAddEvent(EXPLAIN_EVENT_LEADERS,first);
+        }
         MarkCounted(first);
     }
     if(LastAlgorithmStep())return false;
     unguessableLevels=2; // initially, only the first two levels are certainly not guessable
     while(unguessableLevels<numLevels){ // keep looping as long as there are guessable levels
         AuxData *guessable=NULL;
-        int sumMultiplicities=0,multiplicity=0;
+        int sumMultiplicities=0,multiplicity=0,guessableObs=-1;
         Vector *v=GetLevel(unguessableLevels);
         for(int j=0;j<v->tot;j++){ // search for guessable nodes in the current level
             AuxData *node=v->items[j]; // get next node in the level
@@ -127,6 +152,7 @@ bool TerminatingAlgorithm(void){ // terminates with correct output by round 3n-3
             if(sumMultiplicities==0)continue; // no children of guesser observed the node's parent; skip it
             multiplicity=node->multiplicities->items[obs]; // get number of times the node observed the guesser
             guessable=node; // the node is guessable
+            guessableObs=obs;
             break; // a guessable node was found; stop searching
         }
         if(!guessable){ // the level does not contain a guessable non-counted node; search next level
@@ -134,6 +160,13 @@ bool TerminatingAlgorithm(void){ // terminates with correct output by round 3n-3
             continue;
         }
         guessable->guess=(sumMultiplicities-1)/multiplicity+1; // assign a guess to guessable (make sure the guess is positive)
+        if(studentExplain){
+            guessable->why=EXPLAIN_GUESSER;
+            guessable->whyJ=guessable->observations->items[guessableObs];
+            guessable->whyA=sumMultiplicities;
+            guessable->whyB=multiplicity;
+            ExplainAddEvent(EXPLAIN_EVENT_GUESS,guessable);
+        }
         if(LastAlgorithmStep())return false;
         SetLock(guessable,true); // locked guessable's siblings
         AuxData *node=guessable;
@@ -150,12 +183,19 @@ bool TerminatingAlgorithm(void){ // terminates with correct output by round 3n-3
     }
     AuxData *root=GetAuxData(0,0); // get the root of the history tree
     int deepest=CountingCut(root); // get the level of a deepest node in a counting cut
+    if(studentExplain){
+        int result=deepest==-1?0:selectedNode->h->level<deepest+root->cumulativeAnonymity?1:2;
+        ExplainSetCut(result,deepest,root->cumulativeAnonymity,selectedNode->h->level);
+        if(deepest!=-1)CollectCountingCut(root);
+    }
     if(deepest==-1 || selectedNode->h->level<deepest+root->cumulativeAnonymity) // there are no counting cuts or the terminating condition is not satisfied
         return false; // the algorithm did not succeed
     root->guess=root->cumulativeAnonymity; // assign the correct count to the root
+    if(studentExplain)root->why=EXPLAIN_FINAL;
     for(int j=0;j<GetLevel(1)->tot;j++){
         AuxData *node=GetAuxData(1,j);
         if(node->visible)node->guess=node->cumulativeAnonymity; // assign the correct count to the root's children
+        if(studentExplain && node->visible)node->why=EXPLAIN_FINAL;
     }
     return true; // the algorithm succeeded
 

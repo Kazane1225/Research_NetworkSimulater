@@ -42,12 +42,48 @@ function _showError(msg) {
 }
 window.addEventListener('error', e => _showError(`JS Error: ${e.message}\n${e.filename}:${e.lineno}`));
 
+// Emscripten defines Module._* stubs before the runtime is ready; calling them aborts.
+let wasmReady = false;
+function wasmHas(name) { return wasmReady && typeof Module['_' + name] === 'function'; }
+
 var Module = {
     canvas,
     onAbort:  msg => _showError(`WASM Abort:\n${msg}`),
     onExit:   code => { if (code !== 0) _showError(`WASM terminated (exit code ${code})\nCheck the browser console (F12) for SDL / WebGL errors from [wasm]`); },
     printErr: msg => { console.error('[wasm]', msg); },
+    onRuntimeInitialized: () => {
+        wasmReady = true;
+        if (typeof syncThemeToWasm === 'function') syncThemeToWasm();
+        if (typeof syncStudentToWasm === 'function') syncStudentToWasm();
+    },
 };
+
+// ── Action feedback toast (called from C via DisplayMessage) ──
+const appToast     = document.getElementById('app-toast');
+const appToastText = appToast.querySelector('.app-toast-text');
+let appToastTimer  = null;
+
+function translateAppMessage(msg) {
+    const M = getLocale().messages || {};
+    if (M[msg] !== undefined) return M[msg];
+    const step = /^Execute step (\d+)$/.exec(msg);
+    if (step && M.executeStep) return M.executeStep(step[1]);
+    return msg;
+}
+
+function showAppMessage(msg) {
+    appToastText.textContent = translateAppMessage(msg);
+    appToast.classList.toggle('error', /^(Cannot|Failed)/.test(msg));
+    if (appToast.classList.contains('visible')) {
+        appToast.classList.remove('bump');
+        void appToast.offsetWidth;
+        appToast.classList.add('bump');
+    } else {
+        appToast.classList.add('visible');
+    }
+    clearTimeout(appToastTimer);
+    appToastTimer = setTimeout(() => appToast.classList.remove('visible', 'bump'), 2400);
+}
 
 // ── Synthetic keyboard dispatch ───────────────────────────────
 // Emscripten registers its listener on window (capture phase).
@@ -95,6 +131,7 @@ const legTermItems = document.querySelectorAll('.leg-term');
 
 function syncLegend() {
     nodeLegend.classList.toggle('visible', algoState !== 0);
+    nodeLegend.classList.toggle('algo-stab', algoState === 1);
     legStabItems.forEach(el => el.style.display = algoState === 1 ? '' : 'none');
     legTermItems.forEach(el => el.style.display = algoState === 2 ? '' : 'none');
 }
@@ -231,17 +268,35 @@ bindToolbarKeyButton('btn-prev-round', 'ArrowUp', 'ArrowUp', { repeat: true });
 bindToolbarKeyButton('btn-next-round', 'ArrowDown', 'ArrowDown', { repeat: true });
 bindToolbarKeyButton('btn-add-round', '+', 'Equal', {
     repeat: true,
-    readRepeatState: () => typeof Module._GetNumRounds === 'function' ? Module._GetNumRounds() : null,
+    readRepeatState: () => wasmHas('GetNumRounds') ? Module._GetNumRounds() : null,
 });
 bindToolbarKeyButton('btn-del-round', '-', 'Minus', {
     repeat: true,
-    readRepeatState: () => typeof Module._GetNumRounds === 'function' ? Module._GetNumRounds() : null,
+    readRepeatState: () => wasmHas('GetNumRounds') ? Module._GetNumRounds() : null,
 });
 bindToolbarKeyButton('btn-clear-round', 'Backspace', 'Backspace');
 bindToolbarKeyButton('btn-step', ' ', 'Space');
 bindToolbarKeyButton('btn-delete-agent', 'Delete', 'Delete');
 bindToolbarKeyButton('btn-deselect', 'Escape', 'Escape');
+bindToolbarKeyButton('btn-tree-zoom-in', 'z', 'KeyZ', { repeat: true });
+bindToolbarKeyButton('btn-tree-zoom-out', 'x', 'KeyX', { repeat: true });
+bindToolbarKeyButton('btn-tree-fit', 'f', 'KeyF');
 bindToolbarKeyButton('btn-load', 'l', 'KeyL');
+
+// Ctrl+wheel and trackpad pinch (reported as ctrlKey wheel) zoom the history tree
+// instead of the page. Runs in the capture phase so SDL never sees the event.
+window.addEventListener('wheel', e => {
+    if (!e.ctrlKey || e.target !== canvas || !wasmHas('TreeZoomAt')) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * canvas.width / rect.width;
+    const y = (e.clientY - rect.top) * canvas.height / rect.height;
+    const unit = e.deltaMode === 1 ? 0.05 : e.deltaMode === 2 ? 1 : 0.0025;
+    const factor = Math.min(2, Math.max(0.5, Math.exp(-e.deltaY * unit)));
+    if (Module._TreeZoomAt(factor, x, y)) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+}, { capture: true, passive: false });
 bindToolbarKeyButton('btn-save', 's', 'KeyS');
 
 // ── Options popover ───────────────────────────────────────────
@@ -276,10 +331,23 @@ document.getElementById('opt-caps')       .addEventListener('click', () => {
 // ── Professor / Student mode ──────────────────────────────
 const studentToggle = document.getElementById('opt-student-toggle');
 
+function isStudentMode() {
+    return document.body.classList.contains('student-mode');
+}
+
+// The simulator records the reasons behind each guess only while Student mode is on.
+function syncStudentToWasm() {
+    if (wasmHas('SetStudentExplain')) Module._SetStudentExplain(isStudentMode() ? 1 : 0);
+}
+
 function setStudentMode(enabled) {
     document.body.classList.toggle('student-mode', enabled);
     studentToggle.classList.toggle('on', enabled);
     localStorage.setItem('studentMode', enabled ? '1' : '0');
+    syncStudentToWasm();
+    // Runs during start-up too, before the tooltip code below is initialised: touch the DOM only.
+    if (!enabled) document.getElementById('explain-tip').classList.remove('visible');
+    updateCutExplanation();
 }
 
 // Restore saved mode (default: professor = off)
@@ -331,6 +399,9 @@ window.addEventListener('keydown', e => {
     }
 }, true);
 // ── Network stats panel ───────────────────────────────
+const netStatsPanel = document.getElementById('net-stats');
+const netStatsShow  = document.getElementById('net-stats-show');
+const netStatsToggle = document.getElementById('opt-net-stats-toggle');
 const statAgents  = document.getElementById('stat-agents');
 const statLeaders = document.getElementById('stat-leaders');
 const statRounds  = document.getElementById('stat-rounds');
@@ -338,8 +409,28 @@ const statLinks   = document.getElementById('stat-links');
 const statClasses = document.getElementById('stat-classes');
 const statUnique  = document.getElementById('stat-unique');
 
+function setNetStatsVisible(visible) {
+    netStatsPanel.classList.toggle('hidden', !visible);
+    netStatsShow.classList.toggle('visible', !visible);
+    netStatsToggle.classList.toggle('on', visible);
+    try { localStorage.setItem('netStatsVisible', visible ? '1' : '0'); } catch (_) {}
+}
+
+document.getElementById('net-stats-close').addEventListener('click', () => setNetStatsVisible(false));
+netStatsShow.addEventListener('click', () => setNetStatsVisible(true));
+document.getElementById('opt-net-stats').addEventListener('click', () => {
+    setNetStatsVisible(netStatsPanel.classList.contains('hidden'));
+});
+
+// Restore preference (default: visible)
+try {
+    setNetStatsVisible(localStorage.getItem('netStatsVisible') !== '0');
+} catch (_) {
+    setNetStatsVisible(true);
+}
+
 function updateNetStats() {
-    if (typeof Module._GetNumAgents !== 'function') return;
+    if (!wasmHas('GetNumAgents')) return;
     const n       = Module._GetNumAgents();
     const leaders = Module._GetNumLeaders();
     const rounds  = Module._GetNumRounds();
@@ -351,7 +442,7 @@ function updateNetStats() {
     statAgents .textContent = n > 0 ? n : '—';
     statLeaders.textContent = n > 0 ? leaders : '—';
     statRounds .textContent = n > 0 ? rounds  : '—';
-    statLinks  .textContent = r >= 0 ? `${links}  (round ${r + 1})` : '—';
+    statLinks  .textContent = r >= 0 ? getLocale().ui.statsLinksRound(links, r + 1) : '—';
     statClasses.textContent = classes > 0 ? classes : '—';
     statUnique .textContent = n > 0 ? unique  : '—';
 
@@ -362,6 +453,7 @@ function updateNetStats() {
         document.getElementById('ab-classes').textContent = classes > 0 ? classes : '—';
         document.getElementById('ab-bound')  .textContent = getLocale().algoInfo[algoState].bound(n);
     }
+    updateCutExplanation();
 }
 
 setInterval(updateNetStats, 400);
@@ -534,14 +626,14 @@ window.addEventListener('keydown', e => {
 let guidedStepFired = false;  // set to true when user presses Step/Space
 
 function rootGuessMatchesN() {
-    return typeof Module._GetRootGuess === 'function' &&
-           typeof Module._GetNumAgents === 'function' &&
+    return wasmHas('GetRootGuess') &&
+           wasmHas('GetNumAgents') &&
            Module._GetNumAgents() > 0 &&
            Module._GetRootGuess() === Module._GetNumAgents();
 }
 
 function agentSelected() {
-    return typeof Module._GetSelectedEntity === 'function' && Module._GetSelectedEntity() >= 0;
+    return wasmHas('GetSelectedEntity') && Module._GetSelectedEntity() >= 0;
 }
 
 // Trigger functions (locale-independent). Indices must match guidedStab / guidedTerm.
@@ -580,10 +672,16 @@ function getScenarios() {
 }
 
 // Reload the tutorial network and clear algorithm state for a Learn scenario.
+// The view is moved to the last round: an agent's vista only covers the rounds up to the
+// current one, so at round 1 the algorithms have nothing to work on and Step changes nothing.
 function prepareLearnNetwork() {
-    if (typeof Module._TutorialLoadNetwork !== 'function') return false;
+    if (!wasmHas('TutorialLoadNetwork')) return false;
     Module._TutorialLoadNetwork();
     if (algoState !== 0) cycleAlgoTo(0);
+    if (wasmHas('GetNumRounds') && wasmHas('GetCurrentRound')) {
+        const last = Module._GetNumRounds() - 1;
+        for (let i = 0; i < last && Module._GetCurrentRound() < last; i++) pressKey('ArrowDown', 'ArrowDown');
+    }
     return true;
 }
 
@@ -751,15 +849,65 @@ let stepCommentaryTimer = null;
 let stepToastTimer      = null;
 
 function captureModuleState() {
-    if (typeof Module._GetNumAgents !== 'function') return null;
+    if (!wasmHas('GetNumAgents')) return null;
     const n = Module._GetNumAgents();
     if (n === 0) return null;
     return {
         n,
         unique:    Module._GetNumUniqueAgents(),
         classes:   Module._GetNumAnonymityClasses(),
-        rootGuess: typeof Module._GetRootGuess === 'function' ? Module._GetRootGuess() : -1,
+        rootGuess: wasmHas('GetRootGuess') ? Module._GetRootGuess() : -1,
+        guessed:   wasmHas('GetNumGuessedNodes') ? Module._GetNumGuessedNodes() : -1,
     };
+}
+
+// Student mode: what the last step did, read from the simulator's event log.
+function buildEventLines() {
+    if (!isStudentMode() || !wasmHas('GetExplainEventCount')) return [];
+    const X = getLocale().explain;
+    const lines = [];
+    const tot = Module._GetExplainEventCount();
+    for (let k = 0; k < tot; k++) {
+        const kind = Module._GetExplainEvent(k, 0);
+        const lvl  = X.lvl(Module._GetExplainEvent(k, 1));
+        const g    = Module._GetExplainEvent(k, 2);
+        if (kind === 1 && g > 0) {
+            const why = Module._GetExplainEvent(k, 3);
+            const a = Module._GetExplainEvent(k, 4), b = Module._GetExplainEvent(k, 5);
+            if (why === EXPLAIN.RATIO) lines.push(X.evGuessRatio(lvl, g, Module._GetExplainEvent(k, 7), a, b));
+            else if (why === EXPLAIN.GUESSER) lines.push(X.evGuessTerm(lvl, a, b, g));
+            else lines.push(X.evGuess(lvl, g));
+        } else if (kind === 2) {
+            lines.push(X.evHeavy(lvl, g));
+        } else if (kind === 3) {
+            let nodes = 0;
+            for (let q = k + 1; q < tot && Module._GetExplainEvent(q, 0) === 4; q++) nodes++;
+            lines.push(X.evIsle(lvl, Math.max(nodes, 1)));
+        } else if (kind === 5 && !lines.includes(X.evLeaders)) {
+            lines.push(X.evLeaders);
+        }
+    }
+    const MAX = 5;
+    if (lines.length > MAX) return lines.slice(0, MAX).concat([X.more(lines.length - MAX)]);
+    return lines;
+}
+
+function cutExplanationText() {
+    if (!isStudentMode() || algoState !== 2 || !wasmHas('GetExplainCut')) return '';
+    const X = getLocale().explain;
+    const result = Module._GetExplainCut(0);
+    const d = Module._GetExplainCut(1), c = Module._GetExplainCut(2), l = Module._GetExplainCut(3);
+    if (result === 0) return X.cutNone;
+    if (result === 1) return X.cutWait(d, c, l);
+    if (result === 2) return X.cutHalt(d, c, l);
+    return '';
+}
+
+function updateCutExplanation() {
+    const el = document.getElementById('algo-banner-explain');
+    if (!el) return;
+    const text = cutExplanationText();
+    if (el.textContent !== text) el.textContent = text;
 }
 
 function buildCommentaryText(before, after) {
@@ -773,10 +921,17 @@ function buildCommentaryText(before, after) {
     if (after.classes !== before.classes && before.classes > 0) {
         parts.push(C.classesChanged(before.classes, after.classes));
     }
+    const dg = after.guessed - before.guessed;
+    if (dg > 0 && before.guessed >= 0) {
+        parts.push(C.nodesGuessed(dg, after.guessed));
+    }
     if (after.rootGuess !== before.rootGuess && after.rootGuess > 0) {
         const was = before.rootGuess > 0 ? before.rootGuess : '?';
         parts.push(C.rootGuessChanged(was, after.rootGuess, after.rootGuess === after.n));
     }
+    parts.push(...buildEventLines());
+    const cut = cutExplanationText();
+    if (cut) parts.push(cut);
     if (parts.length === 0) return C.noChange;
     return parts.join('\n');
 }
@@ -815,11 +970,130 @@ function onStepPressed() {
     }, 700);
 }
 
-document.getElementById('btn-step').addEventListener('click', onStepPressed);
+// Capture phase: the toolbar's own click listener (bindToolbarKeyButton) executes the step
+// synchronously, so the state before the step must be read ahead of it.
+document.getElementById('btn-step').addEventListener('click', onStepPressed, true);
 window.addEventListener('keydown', e => {
     if (guidedOpen && e.isTrusted && e.code === 'Space') onStepPressed();
     if (guidedOpen && e.code === 'Escape') { e.stopImmediatePropagation(); closeGuided(); }
 }, true);
+
+// ── Student mode: how a guess was computed (hover a tree node) ──────────
+// Mirrors the EXPLAIN_* reasons in src/auxdata.h.
+const EXPLAIN = { LEADER: 1, RATIO: 2, COPY: 3, SUM: 4, GUESSER: 5, ISLE: 6, FINAL: 7 };
+const EXPLAIN_COUNTED = { LEADER: 1, HEAVY: 2, ISLE: 3 };
+const explainTip = document.getElementById('explain-tip');
+let explainPending = null;
+let explainShown = false;
+
+function hideExplainTip() {
+    explainTip.classList.remove('visible');
+    if (explainShown && wasmHas('ExplainNodeAt')) Module._ExplainNodeAt(-1, -1);
+    explainShown = false;
+}
+
+function ceilDivText(num, den) {
+    return Number.isInteger(num / den) ? '' : `  (${num}/${den} = ${(num / den).toFixed(2)})`;
+}
+
+function explainTermsText(withMultiplicity) {
+    const tot = Module._GetExplainField(12);
+    const terms = [];
+    for (let k = 0; k < tot; k++) {
+        const v = Module._GetExplainTerm(k, 0), m = Module._GetExplainTerm(k, 1);
+        terms.push(withMultiplicity ? `${v}\u00b7${m}` : `${v}`);
+    }
+    return terms.join(' + ') || '0';
+}
+
+function buildExplainTip() {
+    const X = getLocale().explain;
+    const F = k => Module._GetExplainField(k);
+    const level = F(0), why = F(2), guess = F(3), srcLvl = F(4), srcGuess = F(5);
+    const a = F(6), b = F(7), countedWhy = F(8), counted = F(9), weight = F(10), anonymity = F(11);
+    const head = `${X.lvl(level)} \u2192 ${guess}`;
+    let formula = '';
+    switch (why) {
+        case EXPLAIN.LEADER:  formula = X.leader; break;
+        case EXPLAIN.RATIO:   formula = X.ratio(srcGuess, a, b, guess, X.lvl(srcLvl)) + ceilDivText(srcGuess * a, b); break;
+        case EXPLAIN.COPY:    formula = X.copy(guess); break;
+        case EXPLAIN.SUM:     formula = X.sum(explainTermsText(false), guess); break;
+        case EXPLAIN.GUESSER: formula = X.guesser(explainTermsText(true), b, guess, X.lvl(srcLvl)) + ceilDivText(a, b); break;
+        case EXPLAIN.ISLE:    formula = X.isle(explainTermsText(false), guess); break;
+        case EXPLAIN.FINAL:   formula = X.final(explainTermsText(false), guess); break;
+        default: return null;
+    }
+    const notes = [];
+    if (algoState === 1 && guess !== anonymity) notes.push(`<div class="tip-bad">${escapeHtml(X.wrong(anonymity))}</div>`);
+    if (algoState === 2 && level >= 1) {
+        if (counted) {
+            if (countedWhy === EXPLAIN_COUNTED.HEAVY) notes.push(escapeHtml(X.countedHeavy));
+            else if (countedWhy === EXPLAIN_COUNTED.ISLE) notes.push(escapeHtml(X.countedIsle));
+            else if (countedWhy === EXPLAIN_COUNTED.LEADER) notes.push(escapeHtml(X.countedLeader));
+        } else {
+            notes.push(escapeHtml(X.pending(weight, guess)));
+        }
+    }
+    return `<div class="tip-head">${escapeHtml(head)}</div>` +
+           `<div class="tip-formula">${escapeHtml(formula)}</div>` +
+           notes.map(n => `<div class="tip-note">${n}</div>`).join('');
+}
+
+function escapeHtml(t) {
+    return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+function updateExplainTip(clientX, clientY) {
+    if (!isStudentMode() || algoState === 0 || !wasmHas('ExplainNodeAt')) { hideExplainTip(); return; }
+    const rect = canvas.getBoundingClientRect();
+    const x = (clientX - rect.left) * canvas.width / rect.width;
+    const y = (clientY - rect.top) * canvas.height / rect.height;
+    explainShown = true;
+    if (!Module._ExplainNodeAt(x, y)) { explainTip.classList.remove('visible'); return; }
+    const html = buildExplainTip();
+    if (!html) { explainTip.classList.remove('visible'); return; }
+    explainTip.innerHTML = html;
+    const wrap = canvasWrap.getBoundingClientRect();
+    let left = clientX - wrap.left + 16, top = clientY - wrap.top + 16;
+    const w = explainTip.offsetWidth, h = explainTip.offsetHeight;
+    if (left + w > wrap.width - 8) left = clientX - wrap.left - w - 16;
+    if (top + h > wrap.height - 8) top = clientY - wrap.top - h - 16;
+    explainTip.style.left = Math.max(8, left) + 'px';
+    explainTip.style.top  = Math.max(8, top) + 'px';
+    explainTip.classList.add('visible');
+}
+
+// Listeners do nothing unless Student mode is on, so the default page pays no cost.
+canvas.addEventListener('mousemove', e => {
+    if (!isStudentMode()) return;
+    if (e.buttons) { hideExplainTip(); return; }
+    const pos = [e.clientX, e.clientY];
+    if (explainPending) { explainPending.pos = pos; return; }
+    explainPending = { pos };
+    requestAnimationFrame(() => {
+        const p = explainPending.pos;
+        explainPending = null;
+        updateExplainTip(p[0], p[1]);
+    });
+});
+canvas.addEventListener('mouseleave', () => { if (explainShown) hideExplainTip(); });
+// A step or an edit may change the hovered node's guess: refresh the open tooltip.
+window.addEventListener('keyup', () => {
+    if (explainShown && explainTip.classList.contains('visible') && lastExplainPos) updateExplainTip(...lastExplainPos);
+});
+let lastExplainPos = null;
+canvas.addEventListener('mousemove', e => { if (isStudentMode()) lastExplainPos = [e.clientX, e.clientY]; });
+document.getElementById('btn-step').addEventListener('click', () => {
+    if (explainShown && lastExplainPos) requestAnimationFrame(() => updateExplainTip(...lastExplainPos));
+});
+
+function applyExplainLegend() {
+    const X = getLocale().explain;
+    document.getElementById('leg-explain-halo').textContent   = X.legHalo;
+    document.getElementById('leg-explain-source').textContent = X.legSource;
+    document.getElementById('leg-explain-cut').textContent    = X.legCut;
+    document.getElementById('leg-explain-weight').textContent = X.legWeight;
+}
 
 // ── DOM locale application ────────────────────────────────────────
 function applyLocaleToDOM() {
@@ -832,7 +1106,74 @@ function applyLocaleToDOM() {
         const key = el.dataset.i18nHtml;
         if (L[key] !== undefined) el.innerHTML = L[key];
     });
+    document.querySelectorAll('[data-i18n-tip]').forEach(el => {
+        const key = el.dataset.i18nTip;
+        if (L[key] !== undefined) el.setAttribute('data-tip', L[key]);
+    });
+    document.querySelectorAll('[data-i18n-aria]').forEach(el => {
+        const key = el.dataset.i18nAria;
+        if (L[key] !== undefined) el.setAttribute('aria-label', L[key]);
+    });
+    renderRoundInfo();
+    applyExplainLegend();
+    updateCutExplanation();
 }
+
+// ── Round / agent counter (called from C on every canvas redraw) ──
+const roundInfoEl  = document.getElementById('round-info');
+const roundInfoRnd = roundInfoEl.querySelector('.round-info-round');
+const roundInfoAgt = roundInfoEl.querySelector('.round-info-agents');
+let roundInfoState = null;
+
+function renderRoundInfo() {
+    if (!roundInfoState) return;
+    const L = getLocale().ui;
+    const [r, t, n] = roundInfoState;
+    roundInfoRnd.textContent = L.roundInfo(r, t);
+    roundInfoAgt.textContent = L.agentInfo(n);
+}
+
+function updateRoundInfo(r, t, n) {
+    if (roundInfoState && roundInfoState[0] === r && roundInfoState[1] === t && roundInfoState[2] === n) return;
+    roundInfoState = [r, t, n];
+    roundInfoEl.hidden = false;
+    renderRoundInfo();
+}
+
+// ── Theme toggle ───────────────────────────────────────────────────
+const themeBtn = document.getElementById('btn-theme');
+
+function getTheme() {
+    return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+}
+
+function syncThemeToWasm() {
+    if (wasmHas('SetUiTheme')) {
+        Module._SetUiTheme(getTheme() === 'light' ? 1 : 0);
+    }
+}
+
+function syncThemeBtn() {
+    const light = getTheme() === 'light';
+    themeBtn.classList.toggle('active', light);
+    const L = getLocale().ui;
+    themeBtn.setAttribute('data-tip', light ? L.tipThemeDark : L.tipThemeLight);
+}
+
+function setTheme(theme) {
+    const next = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('theme', next); } catch (_) {}
+    syncThemeBtn();
+    syncThemeToWasm();
+}
+
+themeBtn.addEventListener('click', () => {
+    setTheme(getTheme() === 'light' ? 'dark' : 'light');
+});
+
+syncThemeBtn();
+syncThemeToWasm();
 
 // ── Language toggle ────────────────────────────────────────────────
 const langBtn = document.getElementById('btn-lang');
@@ -848,6 +1189,7 @@ langBtn.addEventListener('click', () => {
     setLocale(getLang() === 'ja' ? 'en' : 'ja');
     syncLangBtn();
     applyLocaleToDOM();
+    syncThemeBtn();
     // Re-render any open panels immediately
     if (tutOpen)    renderTutStep();
     if (guidedOpen) renderGuidedStep();
