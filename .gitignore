@@ -41,3 +41,8 @@ slide*.json
 slide*_out.txt
 vista_slides.json
 vista_out.txt
+
+# Native build outputs
+/obj/
+*.exe
+*.dll
