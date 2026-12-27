@@ -194,7 +194,7 @@ static const char *RandomAction(void){
     if(op<23){ UiTab(); return "tab"; }
     if(op<25){ UiSpace(); return "space"; }
     if(op<37){ UiPlus(); return "insertRound"; }
-    if(op<47){ if(R>1){ UiMinus(); return "deleteRound"; } UiPlus(); return "insertRound"; }
+    if(op<47){ if(R>1 || RandInt(0,3)==0){ UiMinus(); return "deleteRound"; } UiPlus(); return "insertRound"; } /* sometimes down to R=0 */
     if(op<51){ UiBackspace(); return "clearRound"; }
     if(op<75){
         if(selectedEntity==-1)UiSelectAgent(RandInt(0,n-1));
