@@ -1,0 +1,49 @@
+# tests/equivalence/compare.sh 2000 — orig origin/main 47daf03, cur origin/feature/improve_algorithm 9d0e317, 2026-12-27
+== problems (duplicate canonical labels inside a level; must be 0)
+$ISO_WORK/orig.txt:problems 0
+$ISO_WORK/cur.txt:problems 0
+== coverage
+networks 4560 agents 22436 agent-rounds 358711 max n 36 max R 36
+== differing lines by batch and kind (tree/leaf/vista must be 0 everywhere)
+52 cseed algo2 sameRoot
+10 file algo2 diffRoot
+132 file algo2 sameRoot
+46 file counted algo2
+695 lseed algo2 sameRoot
+48 lseed counted algo2
+8 seed algo1 diffRoot
+1885 seed algo2 diffRoot
+4750 seed algo2 sameRoot
+6403 seed counted algo2
+== check lines per build, batch and kind (wrongCounted/badGuess/notConverged must be 0 on lseed and cseed)
+orig file badGuess algo2 12
+orig file wrongCounted algo2 100
+orig seed badGuess algo1 1
+orig seed badGuess algo2 446
+orig seed wrongCounted algo2 5003
+cur file badGuess algo2 12
+cur file wrongCounted algo2 100
+cur seed badGuess algo1 1
+cur seed badGuess algo2 5782
+cur seed wrongCounted algo2 7715
+== root output vs n on lseed/cseed networks (algo2 must be n or -1)
+orig cseed algo1 =n 1455
+orig cseed algo2 =n 1455
+orig lseed algo1 -1 999
+orig lseed algo1 =n 8960
+orig lseed algo1 other 19
+orig lseed algo2 -1 2662
+orig lseed algo2 =n 7316
+cur cseed algo1 =n 1455
+cur cseed algo2 =n 1455
+cur lseed algo1 -1 999
+cur lseed algo1 =n 8960
+cur lseed algo1 other 19
+cur lseed algo2 -1 2662
+cur lseed algo2 =n 7316
+== cseed: latest round from which the output stays n, vs the stated bound (max over networks of boundWorst - limit; <= 0 is within the bound)
+orig algo1 networks 339 max(first-limit) 0 over the bound 0
+orig algo2 networks 339 max(first-limit) -1 over the bound 0
+cur algo1 networks 339 max(first-limit) 0 over the bound 0
+cur algo2 networks 339 max(first-limit) -1 over the bound 0
+RESULT equivalence PASS

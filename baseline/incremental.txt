@@ -1,0 +1,39 @@
+# tests/incremental/run.sh 300 40 — origin/feature/improve_algorithm 9d0e317, 2026-12-27
+origin/feature/improve_algorithm 9d0e317
+== small: steps 8223 checked 8223 restoreDiffs 222 problems 0
+   restore-from-scratch differences by kind:     174 order-redEdges
+   restore-from-scratch differences by kind:      28 order-redEdges,algo2,counted
+   restore-from-scratch differences by kind:       1 order-redEdges,algo2,counted,badGuess
+   restore-from-scratch differences by kind:       3 order-redEdges,algo2,counted,wrongCounted
+   restore-from-scratch differences by kind:      15 order-redEdges,algo2,counted,wrongCounted,badGuess
+   restore-from-scratch differences by kind:       1 order-redEdges,algo2,counted,wrongCounted,badGuess,length
+   inc vs full: 153 algo1 diffRoot assume=0
+   inc vs full: 580 order-redEdges assume=1
+   inc vs full: 5930 order-redEdges assume=0
+   inc vs full: 639 algo2 diffRoot assume=0
+   inc vs full: 6830 algo2 sameRoot assume=0
+   inc vs full: 7414 counted assume=0
+   10241    check lines (inc): badGuess assume=0
+   17177    check lines (inc): wrongCounted assume=0
+== assume: steps 8547 checked 8547 restoreDiffs 275 problems 0
+   restore-from-scratch differences by kind:     274 order-redEdges
+   restore-from-scratch differences by kind:       1 order-redEdges,algo2,counted
+   inc vs full: 166 algo2 sameRoot assume=1
+   inc vs full: 166 counted assume=1
+   inc vs full: 285 order-redEdges assume=0
+   inc vs full: 6873 order-redEdges assume=1
+   10    check lines (inc): badGuess assume=0
+== big: steps 690 checked 217 restoreDiffs 38 problems 0
+   restore-from-scratch differences by kind:      21 order-redEdges
+   restore-from-scratch differences by kind:       4 order-redEdges,algo2,counted
+   restore-from-scratch differences by kind:       2 order-redEdges,algo2,counted,wrongCounted
+   restore-from-scratch differences by kind:      11 order-redEdges,algo2,counted,wrongCounted,badGuess
+   inc vs full: 1658 algo2 sameRoot assume=0
+   inc vs full: 170 order-redEdges assume=0
+   inc vs full: 1712 counted assume=0
+   inc vs full: 29 order-redEdges assume=1
+   inc vs full: 95 algo2 diffRoot assume=0
+   2343    check lines (inc): badGuess assume=0
+   2409    check lines (inc): wrongCounted assume=0
+== asan: steps 2732 checked 2732 restoreDiffs 58 problems 0
+RESULT incremental PASS
