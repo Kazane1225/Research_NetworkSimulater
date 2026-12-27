@@ -1,0 +1,43 @@
+# ISO_MAXN=40 ISO_MAXR=100 ISO_SEED0=100000 tests/equivalence/compare.sh 300 — orig 47daf03, cur 9d0e317, 2026-12-27 (built before the bound check was added, so no cseed bound lines)
+== problems (duplicate canonical labels inside a level; must be 0)
+$ISO_WORK/orig.txt:problems 0
+$ISO_WORK/cur.txt:problems 0
+== coverage
+networks 735 agents 14218 agent-rounds 708266 max n 40 max R 149
+== differing lines by batch and kind (tree/leaf/vista must be 0 everywhere)
+145 cseed algo2 sameRoot
+10 file algo2 diffRoot
+132 file algo2 sameRoot
+46 file counted algo2
+924 lseed algo2 sameRoot
+2676 seed algo2 diffRoot
+3117 seed algo2 sameRoot
+5749 seed counted algo2
+== check lines per build, batch and kind (wrongCounted/badGuess/notConverged must be 0 on lseed and cseed)
+orig file badGuess algo2 12
+orig file wrongCounted algo2 100
+orig seed badGuess algo2 514
+orig seed wrongCounted algo2 4146
+cur file badGuess algo2 12
+cur file wrongCounted algo2 100
+cur seed badGuess algo2 5795
+cur seed wrongCounted algo2 6113
+== root output vs n on lseed/cseed networks (algo2 must be n or -1)
+orig cseed algo1 =n 782
+orig cseed algo2 =n 782
+orig lseed algo1 -1 275
+orig lseed algo1 =n 5921
+orig lseed algo1 other 2
+orig lseed algo2 -1 2136
+orig lseed algo2 =n 4062
+cur cseed algo1 =n 782
+cur cseed algo2 =n 782
+cur lseed algo1 -1 275
+cur lseed algo1 =n 5921
+cur lseed algo1 other 2
+cur lseed algo2 -1 2136
+cur lseed algo2 =n 4062
+RESULT equivalence PASS
+
+# bound check, Current only: ISO_MAXN=40 ISO_MAXR=10 ISO_SEED0=9000 node cur/iso.js 800 (200 cseed networks, n<=40, R in [3n,4n])
+boundMiss 0, notConverged 0; max(first-limit): stabilizing 0 (2n-2 reached exactly), terminating -1 (3n-3 at worst)
